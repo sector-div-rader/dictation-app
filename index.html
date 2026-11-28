@@ -1,0 +1,1806 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>智默坊 Dictation Studio — 零廣告中英默書與筆順助手</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- HanziWriter (Open-Source Traditional Chinese Stroke Order Engine) -->
+  <script src="https://cdn.jsdelivr.net/npm/hanzi-writer@3.5/dist/hanzi-writer.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Google Fonts: Noto Sans TC + LXGW WenKai TC (Textbook Kai Style) + Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans TC"', 'system-ui', 'sans-serif'],
+            kai: ['"LXGW WenKai TC"', '"BiauKai"', '"DFKai-SB"', '"Kaiti TC"', 'serif'],
+            mono: ['"Inter"', 'monospace']
+          },
+          colors: {
+            paper: '#F7F6F2',
+            card: '#FFFFFF',
+            ink: '#1E293B',
+            brand: {
+              50: '#EEF2FF',
+              100: '#E0E7FF',
+              500: '#4F46E5',
+              600: '#4338CA',
+              700: '#3730A3'
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      background-color: #F7F6F2;
+      color: #1E293B;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Distinct English Textbook-like Lettering (Clear I vs l) */
+    .en-textbook {
+      font-family: 'Inter', 'Verdana', sans-serif;
+      letter-spacing: 0.02em;
+    }
+
+    /* Mi-Zi-Ge (米字格) Background */
+    .mizige {
+      background-color: #FFFDF9;
+      background-image:
+        linear-gradient(to right, transparent 49.5%, rgba(239, 68, 68, 0.28) 49.5%, rgba(239, 68, 68, 0.28) 50.5%, transparent 50.5%),
+        linear-gradient(to bottom, transparent 49.5%, rgba(239, 68, 68, 0.28) 49.5%, rgba(239, 68, 68, 0.28) 50.5%, transparent 50.5%),
+        linear-gradient(45deg, transparent 49.6%, rgba(239, 68, 68, 0.16) 49.6%, rgba(239, 68, 68, 0.16) 50.4%, transparent 50.4%),
+        linear-gradient(-45deg, transparent 49.6%, rgba(239, 68, 68, 0.16) 49.6%, rgba(239, 68, 68, 0.16) 50.4%, transparent 50.4%);
+      border: 2px solid rgba(239, 68, 68, 0.55);
+    }
+
+    /* Smooth Blur for Anti-Peek Mode */
+    .peek-blur {
+      filter: blur(11px);
+      user-select: none;
+      transition: filter 0.25s ease;
+    }
+    .peek-blur:hover, .peek-revealed {
+      filter: blur(0);
+    }
+
+    /* Custom Range Slider */
+    input[type="range"] {
+      accent-color: #4F46E5;
+    }
+
+    /* Print Styles for Worksheet Generation */
+    @media print {
+      body { background: #FFFFFF !important; }
+      .no-print { display: none !important; }
+      #print-area { display: block !important; position: static !important; width: 100% !important; box-shadow: none !important; }
+      .page-break { page-break-inside: avoid; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Navigation Bar -->
+  <header class="no-print sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80">
+    <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-sm">
+          <i data-lucide="book-open-check" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="font-bold text-lg tracking-tight text-slate-900 leading-tight">智默坊 <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 ml-1">無廣告純淨版</span></h1>
+          <p class="text-xs text-slate-500 hidden sm:block">香港中英默書・模擬老師朗讀・互動筆順・工作紙</p>
+        </div>
+      </div>
+
+      <!-- Desktop Tabs -->
+      <nav class="hidden md:flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/60">
+        <button onclick="switchTab('library')" id="tab-desk-library" class="tab-btn px-4 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-1.5 bg-white text-brand-600 shadow-sm">
+          <i data-lucide="folder-kanban" class="w-4 h-4"></i> 默書庫
+        </button>
+        <button onclick="switchTab('dictation')" id="tab-desk-dictation" class="tab-btn px-4 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900">
+          <i data-lucide="volume-2" class="w-4 h-4"></i> 自動默書
+        </button>
+        <button onclick="switchTab('flashcard')" id="tab-desk-flashcard" class="tab-btn px-4 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900">
+          <i data-lucide="pen-tool" class="w-4 h-4"></i> 字卡與筆順
+        </button>
+        <button onclick="switchTab('game')" id="tab-desk-game" class="tab-btn px-4 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900">
+          <i data-lucide="gamepad-2" class="w-4 h-4"></i> 串字挑戰
+        </button>
+      </nav>
+
+      <!-- Action Buttons -->
+      <div class="flex items-center gap-2">
+        <button onclick="openPrintModal()" class="px-3 py-2 rounded-xl text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200/80 transition flex items-center gap-1.5" title="製作可列印工作紙">
+          <i data-lucide="printer" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">列印工作紙</span>
+        </button>
+        <button onclick="openEditorModal()" class="px-3.5 py-2 rounded-xl text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 shadow-sm transition flex items-center gap-1.5">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span>新增默書</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Active List Banner (Shows which list is currently loaded) -->
+  <div class="no-print bg-white border-b border-slate-200/70">
+    <div class="max-w-6xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-sm">
+      <div class="flex items-center gap-2">
+        <span class="text-slate-400 text-xs font-medium uppercase tracking-wider">目前練習：</span>
+        <span id="active-list-badge" class="px-2 py-0.5 rounded-md text-xs font-semibold bg-indigo-50 text-indigo-700">粵語</span>
+        <span id="active-list-title" class="font-bold text-slate-800 truncate max-w-[200px] sm:max-w-md">小一中文：第五課 校園生活</span>
+        <span id="active-list-progress" class="text-xs text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">已掌握 0 / 8</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="openEditorModal(currentListId)" class="text-xs text-slate-500 hover:text-brand-600 flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-slate-100">
+          <i data-lucide="edit-3" class="w-3.5 h-3.5"></i> 編輯此默書
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Content Container -->
+  <main class="no-print flex-1 max-w-6xl w-full mx-auto px-4 py-6 pb-24 md:pb-10">
+
+    <!-- ==================== TAB 1: LIBRARY (默書庫) ==================== -->
+    <section id="view-library" class="space-y-6">
+      <!-- Filter & Backup Bar -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-center gap-1.5 overflow-x-auto pb-1">
+          <button onclick="setLibraryFilter('ALL')" class="lib-filter px-3.5 py-1.5 rounded-full text-sm font-medium bg-slate-800 text-white" data-filter="ALL">全部</button>
+          <button onclick="setLibraryFilter('zh-HK')" class="lib-filter px-3.5 py-1.5 rounded-full text-sm font-medium bg-white text-slate-600 border border-slate-200 hover:bg-slate-50" data-filter="zh-HK">中文 (粵語)</button>
+          <button onclick="setLibraryFilter('zh-CN')" class="lib-filter px-3.5 py-1.5 rounded-full text-sm font-medium bg-white text-slate-600 border border-slate-200 hover:bg-slate-50" data-filter="zh-CN">中文 (普通話)</button>
+          <button onclick="setLibraryFilter('en-GB')" class="lib-filter px-3.5 py-1.5 rounded-full text-sm font-medium bg-white text-slate-600 border border-slate-200 hover:bg-slate-50" data-filter="en-GB">英文 English</button>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <div class="relative flex-1 sm:w-56">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input type="text" id="library-search" oninput="renderLibrary()" placeholder="搜尋默書或生字..." class="w-full pl-9 pr-3 py-1.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500">
+          </div>
+          <button onclick="exportData()" class="p-2 bg-white border border-slate-200 rounded-xl text-slate-600 hover:text-brand-600 hover:border-brand-300" title="匯出備份 JSON">
+            <i data-lucide="download" class="w-4 h-4"></i>
+          </button>
+          <label class="p-2 bg-white border border-slate-200 rounded-xl text-slate-600 hover:text-brand-600 hover:border-brand-300 cursor-pointer" title="匯入備份 JSON">
+            <i data-lucide="upload" class="w-4 h-4"></i>
+            <input type="file" accept=".json" onchange="importData(event)" class="hidden">
+          </label>
+        </div>
+      </div>
+
+      <!-- Cards Grid -->
+      <div id="library-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <!-- Populated by JS -->
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: AUTO DICTATION (模擬老師自動默書) ==================== -->
+    <section id="view-dictation" class="hidden">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- Left / Top: Teacher Playback Stage (7 cols) -->
+        <div class="lg:col-span-7 space-y-5">
+          <!-- Big Status Stage Card -->
+          <div id="stage-card" class="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-6 sm:p-8 text-center relative overflow-hidden transition-colors duration-300">
+            <!-- Top Progress Bar -->
+            <div class="absolute top-0 left-0 right-0 h-1.5 bg-slate-100">
+              <div id="dictation-progress-bar" class="h-full bg-brand-600 transition-all duration-300" style="width: 0%"></div>
+            </div>
+
+            <div class="flex items-center justify-between text-xs font-medium text-slate-500 mb-6">
+              <span id="stage-counter" class="px-2.5 py-1 rounded-full bg-slate-100">準備就緒</span>
+              <div class="flex items-center gap-2">
+                <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                  <input type="checkbox" id="opt-antipeek" checked onchange="toggleAntiPeek()" class="rounded text-brand-600 focus:ring-brand-500">
+                  <span>防偷睇遮罩</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Dynamic Teacher State Icon & Prompt -->
+            <div id="stage-visual" class="my-4 flex flex-col items-center justify-center min-h-[180px]">
+              <div id="stage-icon-wrap" class="w-16 h-16 rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center mb-4 transition-transform">
+                <i id="stage-icon" data-lucide="headphones" class="w-8 h-8"></i>
+              </div>
+              <div id="stage-status-label" class="text-sm font-semibold text-brand-600 tracking-wide mb-1">點擊下方「老師開始默書」</div>
+              <div id="stage-sub-label" class="text-xs text-slate-400 mb-4">開始前會有 5 秒準備時間俾小朋友拎筆</div>
+              
+              <!-- Current Word Display (Blurred when anti-peek active) -->
+              <div id="stage-word-box" onclick="revealCurrentStageWord()" title="點擊可臨時偷睇" class="cursor-pointer px-6 py-3 rounded-2xl bg-slate-50 border border-slate-200/80 max-w-full">
+                <p id="stage-word-text" class="text-2xl sm:text-3xl font-bold font-kai text-slate-800 break-words">點擊開始測試</p>
+              </div>
+            </div>
+
+            <!-- Primary Transport Controls -->
+            <div class="mt-6 flex items-center justify-center gap-3 sm:gap-4">
+              <button onclick="prevDictationItem()" class="p-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition" title="上一項">
+                <i data-lucide="skip-back" class="w-5 h-5"></i>
+              </button>
+              
+              <button onclick="repeatCurrentNow()" class="p-3 rounded-2xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 transition flex items-center gap-1.5 text-sm font-semibold" title="立即重讀一次">
+                <i data-lucide="rotate-ccw" class="w-5 h-5"></i>
+                <span class="hidden sm:inline">重讀</span>
+              </button>
+
+              <button id="btn-play-pause" onclick="toggleDictationPlay()" class="px-7 py-3.5 rounded-2xl bg-brand-600 hover:bg-brand-700 text-white font-bold shadow-md shadow-brand-600/20 transition flex items-center gap-2 text-base">
+                <i id="play-pause-icon" data-lucide="play" class="w-5 h-5"></i>
+                <span id="play-pause-text">老師開始默書</span>
+              </button>
+
+              <button onclick="nextDictationItem()" class="p-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition" title="下一項">
+                <i data-lucide="skip-forward" class="w-5 h-5"></i>
+              </button>
+
+              <button onclick="stopDictation()" class="p-3 rounded-2xl bg-rose-50 hover:bg-rose-100 text-rose-600 transition" title="結束並對卷">
+                <i data-lucide="square" class="w-5 h-5"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Dictation Checklist / Self-Marking Sheet -->
+          <div class="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-5 sm:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <div>
+                <h3 class="font-bold text-slate-900">默書清單與對卷核對</h3>
+                <p class="text-xs text-slate-500">默完後可逐項點擊「已掌握」或「未掌握」，下次集中溫習錯字</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button onclick="toggleRevealAllList()" id="btn-reveal-all" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center gap-1">
+                  <i data-lucide="eye" class="w-3.5 h-3.5"></i> 顯示全部對卷
+                </button>
+                <button onclick="startUnmasteredOnly()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200">
+                  只默未掌握
+                </button>
+              </div>
+            </div>
+
+            <div id="dictation-items-list" class="divide-y divide-slate-100">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Right / Bottom: Teacher Settings Panel (5 cols) -->
+        <div class="lg:col-span-5">
+          <div class="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-5 sm:p-6 space-y-5 sticky top-24">
+            <div class="flex items-center gap-2 border-b border-slate-100 pb-3">
+              <i data-lucide="sliders-horizontal" class="w-5 h-5 text-brand-600"></i>
+              <h3 class="font-bold text-slate-900">朗讀與節奏設定</h3>
+            </div>
+
+            <!-- Language & Voice -->
+            <div class="space-y-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">默書語言 / 口音</label>
+                <select id="set-lang" onchange="onLangChange()" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:border-brand-500">
+                  <option value="zh-HK">香港粵語 (Cantonese zh-HK)</option>
+                  <option value="zh-CN">普通話 (Mandarin zh-CN)</option>
+                  <option value="en-GB">英式英語 (English UK)</option>
+                  <option value="en-US">美式英語 (English US)</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">裝置語音聲線 (系統原生 TTS)</label>
+                <select id="set-voice" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-brand-500">
+                  <option value="">自動配對最佳聲線</option>
+                </select>
+                <p id="voice-hint" class="text-[11px] text-slate-400 mt-1">提示：iPhone/iPad 建議選 Sin-ji (粵語)；Android 建議啟用 Google 語音服務。</p>
+              </div>
+            </div>
+
+            <!-- Sliders -->
+            <div class="space-y-4 pt-2 border-t border-slate-100">
+              <div>
+                <div class="flex justify-between text-xs font-semibold mb-1">
+                  <span class="text-slate-600">朗讀語速</span>
+                  <span id="val-rate" class="text-brand-600">0.85x (適中)</span>
+                </div>
+                <input type="range" id="set-rate" min="0.5" max="1.4" step="0.05" value="0.85" oninput="updateSettingLabels()" class="w-full">
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs font-semibold mb-1">
+                  <span class="text-slate-600">每項重讀次數</span>
+                  <span id="val-repeat" class="text-brand-600">讀 3 次</span>
+                </div>
+                <input type="range" id="set-repeat" min="1" max="5" step="1" value="3" oninput="updateSettingLabels()" class="w-full">
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs font-semibold mb-1">
+                  <span class="text-slate-600">重讀之間停頓 (秒)</span>
+                  <span id="val-inner-pause" class="text-brand-600">3 秒</span>
+                </div>
+                <input type="range" id="set-inner-pause" min="1" max="10" step="1" value="3" oninput="updateSettingLabels()" class="w-full">
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs font-semibold mb-1">
+                  <span class="text-slate-600">寫字間隔時間 (轉下一項前)</span>
+                  <span id="val-next-pause" class="text-brand-600">8 秒</span>
+                </div>
+                <input type="range" id="set-next-pause" min="2" max="30" step="1" value="8" oninput="updateSettingLabels()" class="w-full">
+              </div>
+            </div>
+
+            <!-- Toggles -->
+            <div class="space-y-2.5 pt-3 border-t border-slate-100 text-sm">
+              <label class="flex items-center justify-between cursor-pointer">
+                <span class="text-slate-700 font-medium">讀出標點符號（逗號、句號等）</span>
+                <input type="checkbox" id="set-punctuation" checked class="w-4 h-4 rounded text-brand-600">
+              </label>
+
+              <label class="flex items-center justify-between cursor-pointer">
+                <span class="text-slate-700 font-medium">英文逐個字母拼讀 (b-o-y)</span>
+                <input type="checkbox" id="set-spell-letters" class="w-4 h-4 rounded text-brand-600">
+              </label>
+
+              <label class="flex items-center justify-between cursor-pointer">
+                <span class="text-slate-700 font-medium">開始前 5 秒準備倒數</span>
+                <input type="checkbox" id="set-prep-countdown" checked class="w-4 h-4 rounded text-brand-600">
+              </label>
+
+              <label class="flex items-center justify-between cursor-pointer">
+                <span class="text-slate-700 font-medium">隨機抽默次序</span>
+                <input type="checkbox" id="set-shuffle" class="w-4 h-4 rounded text-brand-600">
+              </label>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: FLASHCARDS & STROKE ORDER (字卡與互動筆順) ==================== -->
+    <section id="view-flashcard" class="hidden">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- Left: Flashcard + Scratchpad (7 cols) -->
+        <div class="lg:col-span-7 space-y-5">
+          <div class="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-6">
+            <div class="flex items-center justify-between mb-4">
+              <span id="fc-counter" class="text-xs font-bold px-3 py-1 rounded-full bg-slate-100 text-slate-600">字卡 1 / 8</span>
+              <div class="flex items-center gap-2">
+                <label class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 cursor-pointer">
+                  <input type="checkbox" id="fc-blind-mode" onchange="renderFlashcard()" class="rounded text-brand-600">
+                  <span>反轉字卡（先聽寫後揭曉）</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Main Flashcard Display -->
+            <div class="min-h-[170px] rounded-2xl bg-gradient-to-br from-slate-50 to-indigo-50/40 border border-slate-200/80 flex flex-col items-center justify-center p-6 text-center relative">
+              <button onclick="speakFlashcard()" class="absolute top-3 right-3 p-2.5 rounded-xl bg-white shadow-sm border border-slate-200 text-brand-600 hover:bg-brand-50 transition" title="朗讀發音">
+                <i data-lucide="volume-2" class="w-5 h-5"></i>
+              </button>
+
+              <div id="fc-word-display" class="text-4xl sm:text-5xl font-bold font-kai text-slate-900 tracking-wide my-2 select-all">
+                課室
+              </div>
+              <p id="fc-hint-text" class="text-xs text-slate-400 mt-2">點擊下方中文字可查看標準筆順動畫</p>
+
+              <!-- Character Selector Pills for Stroke Order -->
+              <div id="fc-char-pills" class="flex flex-wrap justify-center gap-2 mt-4">
+                <!-- Populated dynamically -->
+              </div>
+            </div>
+
+            <!-- Interactive Scratchpad Canvas (手寫練習板) -->
+            <div class="mt-5">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-bold text-slate-600 flex items-center gap-1.5">
+                  <i data-lucide="edit-2" class="w-3.5 h-3.5 text-brand-600"></i> 即時手寫草稿板（可用手指或觸控筆練習）
+                </span>
+                <div class="flex items-center gap-2">
+                  <button onclick="revealFlashcardBlind()" id="btn-fc-reveal" class="hidden px-2.5 py-1 rounded-lg text-xs font-semibold bg-brand-600 text-white">揭曉答案對照</button>
+                  <button onclick="clearScratchpad()" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-600">清除重寫</button>
+                </div>
+              </div>
+              <div class="relative rounded-2xl border-2 border-dashed border-slate-300 bg-[#FFFDF9] overflow-hidden touch-none">
+                <canvas id="scratchpad-canvas" class="w-full h-40 block cursor-crosshair"></canvas>
+              </div>
+            </div>
+
+            <!-- Navigation & Mastery Buttons -->
+            <div class="mt-5 flex items-center justify-between gap-3">
+              <button onclick="prevFlashcard()" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium text-sm flex items-center gap-1">
+                <i data-lucide="chevron-left" class="w-4 h-4"></i> 上一張
+              </button>
+
+              <button onclick="toggleCurrentMastery()" id="btn-fc-mastery" class="px-5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-semibold text-sm flex items-center gap-1.5">
+                <i data-lucide="check-circle-2" class="w-4 h-4"></i> 標記已掌握
+              </button>
+
+              <button onclick="nextFlashcard()" class="px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-medium text-sm flex items-center gap-1">
+                下一張 <i data-lucide="chevron-right" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: HanziWriter Stroke Order & Interactive Quiz (5 cols) -->
+        <div class="lg:col-span-5">
+          <div class="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-6 flex flex-col items-center">
+            <div class="w-full flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
+              <div>
+                <h3 class="font-bold text-slate-900">標準漢字筆順與描紅</h3>
+                <p class="text-xs text-slate-500">支援逐筆動畫示範及互動筆順檢測</p>
+              </div>
+              <span id="stroke-char-label" class="text-xl font-bold font-kai text-brand-600 bg-brand-50 px-3 py-1 rounded-xl">課</span>
+            </div>
+
+            <!-- Custom Character Input Lookup -->
+            <div class="w-full flex gap-2 mb-4">
+              <input type="text" id="custom-hanzi-input" maxlength="1" placeholder="輸入單字查筆順..." class="flex-1 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-brand-500">
+              <button onclick="lookupCustomHanzi()" class="px-3.5 py-1.5 bg-slate-800 text-white text-xs font-semibold rounded-xl hover:bg-slate-700">查詢</button>
+            </div>
+
+            <!-- Mi-Zi-Ge Target Box -->
+            <div class="mizige w-[240px] h-[240px] rounded-2xl flex items-center justify-center relative shadow-inner">
+              <div id="hanzi-writer-target" class="w-[220px] h-[220px]"></div>
+              <div id="hanzi-fallback-msg" class="hidden text-center px-4 text-xs text-slate-400">
+                此字詞為英文或符號，請選擇中文字查看筆順動畫
+              </div>
+            </div>
+
+            <p id="stroke-quiz-feedback" class="text-xs font-semibold text-slate-500 mt-3 h-4 text-center"></p>
+
+            <!-- Stroke Action Controls -->
+            <div class="grid grid-cols-2 gap-2.5 w-full mt-3">
+              <button onclick="animateHanzi()" class="py-2.5 px-3 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 font-semibold text-xs flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="play-circle" class="w-4 h-4"></i> 示範筆順動畫
+              </button>
+              <button onclick="quizHanzi()" class="py-2.5 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold text-xs flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="pen-line" class="w-4 h-4"></i> 互動寫字檢測
+              </button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: SPELLING & RECALL GAME (串字與詞語挑戰) ==================== -->
+    <section id="view-game" class="hidden max-w-2xl mx-auto">
+      <div class="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-6 sm:p-8">
+        <div class="flex items-center justify-between mb-6">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">聽音拼寫與詞語挑戰</h2>
+            <p class="text-xs text-slate-500">聽讀音輸入答案，串錯會標出錯誤位置</p>
+          </div>
+          <div class="text-right">
+            <span id="game-score-badge" class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">答對：0 題</span>
+          </div>
+        </div>
+
+        <div class="bg-slate-50 rounded-2xl p-6 text-center border border-slate-200/70 mb-6">
+          <span id="game-q-num" class="text-xs font-semibold text-slate-400">第 1 / 8 題</span>
+          <div class="my-4 flex justify-center">
+            <button onclick="speakGameQuestion()" class="px-6 py-3.5 rounded-2xl bg-brand-600 hover:bg-brand-700 text-white font-bold shadow-sm flex items-center gap-2 transition">
+              <i data-lucide="volume-2" class="w-5 h-5"></i> 聆聽題目發音
+            </button>
+          </div>
+          <p id="game-hint" class="text-xs text-slate-500">提示：共 2 個字</p>
+        </div>
+
+        <!-- Answer Input -->
+        <div class="space-y-4">
+          <input type="text" id="game-answer-input" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" onkeydown="if(event.key==='Enter') checkGameAnswer()" placeholder="在此輸入你聽到的字詞或英文生字..." class="en-textbook w-full text-center text-2xl font-bold py-3.5 px-4 rounded-2xl border-2 border-slate-200 focus:border-brand-500 focus:outline-none">
+
+          <!-- Comparison Feedback Box -->
+          <div id="game-feedback-box" class="hidden p-4 rounded-2xl border text-center space-y-1">
+            <div id="game-feedback-title" class="font-bold text-sm"></div>
+            <div id="game-feedback-diff" class="en-textbook text-lg font-bold tracking-wider"></div>
+          </div>
+
+          <div class="flex gap-3">
+            <button onclick="checkGameAnswer()" class="flex-1 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm transition">
+              核對答案
+            </button>
+            <button onclick="nextGameQuestion()" class="px-5 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm transition">
+              下一題
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Mobile Bottom Tab Bar -->
+  <nav class="no-print md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 flex justify-around py-2 px-1">
+    <button onclick="switchTab('library')" id="tab-mob-library" class="mob-tab flex flex-col items-center gap-0.5 text-brand-600 px-3 py-1">
+      <i data-lucide="folder-kanban" class="w-5 h-5"></i>
+      <span class="text-[11px] font-semibold">默書庫</span>
+    </button>
+    <button onclick="switchTab('dictation')" id="tab-mob-dictation" class="mob-tab flex flex-col items-center gap-0.5 text-slate-500 px-3 py-1">
+      <i data-lucide="volume-2" class="w-5 h-5"></i>
+      <span class="text-[11px] font-medium">自動默書</span>
+    </button>
+    <button onclick="switchTab('flashcard')" id="tab-mob-flashcard" class="mob-tab flex flex-col items-center gap-0.5 text-slate-500 px-3 py-1">
+      <i data-lucide="pen-tool" class="w-5 h-5"></i>
+      <span class="text-[11px] font-medium">字卡筆順</span>
+    </button>
+    <button onclick="switchTab('game')" id="tab-mob-game" class="mob-tab flex flex-col items-center gap-0.5 text-slate-500 px-3 py-1">
+      <i data-lucide="gamepad-2" class="w-5 h-5"></i>
+      <span class="text-[11px] font-medium">串字挑戰</span>
+    </button>
+  </nav>
+
+  <!-- ==================== MODAL 1: CREATE / EDIT DICTATION LIST (分段預覽編輯器) ==================== -->
+  <div id="editor-modal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 id="editor-modal-title" class="font-bold text-lg text-slate-900">新增默書清單</h3>
+        <button onclick="closeEditorModal()" class="p-1.5 rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-6 overflow-y-auto space-y-4 flex-1">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">默書標題 / 單元名稱</label>
+            <input type="text" id="edit-title" placeholder="例如：小一中文 第六課 動物樂園" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-brand-500">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">默書語言</label>
+            <select id="edit-lang" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-brand-500">
+              <option value="zh-HK">中文 (粵語)</option>
+              <option value="zh-CN">中文 (普通話)</option>
+              <option value="en-GB">英文 (English)</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="text-xs font-semibold text-slate-600">貼上默書內容（每行一項，或按標點／空格自動分段）</label>
+            <div class="flex gap-1.5">
+              <button type="button" onclick="autoCleanAndSplit('line')" class="text-[11px] px-2 py-0.5 rounded bg-brand-50 text-brand-700 font-semibold hover:bg-brand-100">清除題號並按行拆分</button>
+              <button type="button" onclick="autoCleanAndSplit('punct')" class="text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold hover:bg-slate-200">按逗號／空格拆分</button>
+            </div>
+          </div>
+          <textarea id="edit-raw-text" rows="5" oninput="syncSegmentsFromTextarea()" placeholder="貼上課文或生字表，例如：&#10;1. 課室&#10;2. 圖書館&#10;3. 老師早安，同學們好！" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-kai focus:outline-none focus:border-brand-500"></textarea>
+        </div>
+
+        <!-- Visual Segmentation Preview (模擬《默書啦喂》分段合併/拆分預覽) -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-slate-700">分段預覽（共 <span id="segment-count">0</span> 項 — 點擊相鄰標籤間嘅「+」可合併）</span>
+          </div>
+          <div id="segment-preview-box" class="p-3 bg-slate-50 rounded-2xl border border-slate-200/80 flex flex-wrap items-center gap-1.5 min-h-[56px]">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+      </div>
+
+      <div class="px-6 py-4 border-t border-slate-100 bg-slate-50/60 flex justify-end gap-2">
+        <button onclick="closeEditorModal()" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-200/70">取消</button>
+        <button onclick="saveDictationList()" class="px-5 py-2 rounded-xl text-sm font-bold text-white bg-brand-600 hover:bg-brand-700 shadow-sm">儲存默書清單</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: WORKSHEET PRINT GENERATOR (工作紙製作) ==================== -->
+  <div id="print-modal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="font-bold text-lg text-slate-900">製作可列印工作紙</h3>
+        <button onclick="closePrintModal()" class="p-1.5 rounded-xl text-slate-400 hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="px-6 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3 text-sm">
+          <label class="inline-flex items-center gap-1.5 cursor-pointer font-medium">
+            <input type="radio" name="ws-mode" value="practice" checked onchange="renderWorksheetPreview()" class="text-brand-600">
+            <span>練寫紙（顯示楷書描紅＋米字格）</span>
+          </label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer font-medium">
+            <input type="radio" name="ws-mode" value="test" onchange="renderWorksheetPreview()" class="text-brand-600">
+            <span>默書紙（空白格線供聽寫）</span>
+          </label>
+        </div>
+        <button onclick="window.print()" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold flex items-center gap-1.5 shadow-sm">
+          <i data-lucide="printer" class="w-4 h-4"></i> 立即列印 / 存為 PDF
+        </button>
+      </div>
+
+      <div class="p-6 overflow-y-auto flex-1 bg-slate-200/50">
+        <div id="worksheet-preview-sheet" class="bg-white p-8 shadow-sm max-w-[210mm] mx-auto min-h-[250mm]">
+          <!-- Rendered worksheet content -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden Dedicated Print Container -->
+  <div id="print-area" class="hidden"></div>
+
+  <script>
+    // ==================== STATE & DEFAULT DATA ====================
+    const STORAGE_KEY = 'zhimofang_dictation_v1';
+
+    const DEFAULT_LISTS = [
+      {
+        id: 'list-p1-chi-1',
+        title: '小一中文：第五課 校園生活',
+        lang: 'zh-HK',
+        items: [
+          { text: '課室', mastered: false },
+          { text: '圖書館', mastered: false },
+          { text: '操場', mastered: true },
+          { text: '老師早安', mastered: false },
+          { text: '專心上課', mastered: false },
+          { text: '愛護公物', mastered: false },
+          { text: '同學之間要互相幫助。', mastered: false },
+          { text: '小息時，我們在操場開心地玩耍。', mastered: false }
+        ]
+      },
+      {
+        id: 'list-p1-eng-1',
+        title: 'Primary 1 English: Unit 3 My Family & Toys',
+        lang: 'en-GB',
+        items: [
+          { text: 'father', mastered: true },
+          { text: 'mother', mastered: true },
+          { text: 'brother', mastered: false },
+          { text: 'sister', mastered: false },
+          { text: 'robot', mastered: false },
+          { text: 'bicycle', mastered: false },
+          { text: 'I have a red toy car.', mastered: false },
+          { text: 'She is my little sister.', mastered: false }
+        ]
+      },
+      {
+        id: 'list-pth-1',
+        title: '普通話詞語：自然與天氣',
+        lang: 'zh-CN',
+        items: [
+          { text: '太陽', mastered: false },
+          { text: '彩虹', mastered: false },
+          { text: '蝴蝶', mastered: false },
+          { text: '春天來了，花兒都開了。', mastered: false }
+        ]
+      }
+    ];
+
+    let lists = [];
+    let currentListId = '';
+    let libraryFilter = 'ALL';
+    let editingListId = null;
+    let draftSegments = [];
+
+    // Dictation Player State
+    let playbackQueue = [];
+    let currentQueueIdx = 0;
+    let isPlaying = false;
+    let playSessionId = 0;
+    let revealAllList = false;
+
+    // Flashcard & HanziWriter State
+    let fcIndex = 0;
+    let hanziWriterInstance = null;
+    let currentHanziChar = '課';
+
+    // Game State
+    let gameIndex = 0;
+    let gameScore = 0;
+
+    // ==================== INITIALIZATION ====================
+    function init() {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        try {
+          lists = JSON.parse(saved);
+        } catch (e) {
+          lists = JSON.parse(JSON.stringify(DEFAULT_LISTS));
+        }
+      } else {
+        lists = JSON.parse(JSON.stringify(DEFAULT_LISTS));
+        saveStorage();
+      }
+
+      if (!lists.length) {
+        lists = JSON.parse(JSON.stringify(DEFAULT_LISTS));
+      }
+
+      currentListId = lists[0].id;
+      populateVoices();
+      if (typeof speechSynthesis !== 'undefined' && speechSynthesis.onvoiceschanged !== undefined) {
+        speechSynthesis.onvoiceschanged = populateVoices;
+      }
+
+      selectList(currentListId, false);
+      renderLibrary();
+      initScratchpad();
+      lucide.createIcons();
+    }
+
+    function saveStorage() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(lists));
+    }
+
+    function getCurrentList() {
+      return lists.find(l => l.id === currentListId) || lists[0];
+    }
+
+    // ==================== NAVIGATION ====================
+    function switchTab(tabName) {
+      stopDictation();
+      const views = ['library', 'dictation', 'flashcard', 'game'];
+      views.forEach(v => {
+        document.getElementById(`view-${v}`).classList.toggle('hidden', v !== tabName);
+        
+        const deskBtn = document.getElementById(`tab-desk-${v}`);
+        if (deskBtn) {
+          if (v === tabName) {
+            deskBtn.className = 'tab-btn px-4 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-1.5 bg-white text-brand-600 shadow-sm';
+          } else {
+            deskBtn.className = 'tab-btn px-4 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900';
+          }
+        }
+
+        const mobBtn = document.getElementById(`tab-mob-${v}`);
+        if (mobBtn) {
+          mobBtn.className = v === tabName
+            ? 'mob-tab flex flex-col items-center gap-0.5 text-brand-600 px-3 py-1'
+            : 'mob-tab flex flex-col items-center gap-0.5 text-slate-500 px-3 py-1';
+        }
+      });
+
+      if (tabName === 'dictation') prepareDictationView();
+      if (tabName === 'flashcard') {
+        fcIndex = 0;
+        renderFlashcard();
+        setTimeout(resizeScratchpad, 50);
+      }
+      if (tabName === 'game') startGameMode();
+      lucide.createIcons();
+    }
+
+    // ==================== LIBRARY VIEW ====================
+    function getLangBadge(lang) {
+      if (lang === 'zh-HK') return { label: '粵語', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' };
+      if (lang === 'zh-CN') return { label: '普通話', cls: 'bg-amber-50 text-amber-700 border-amber-200' };
+      return { label: 'English', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+    }
+
+    function setLibraryFilter(filter) {
+      libraryFilter = filter;
+      document.querySelectorAll('.lib-filter').forEach(btn => {
+        const active = btn.dataset.filter === filter;
+        btn.className = active
+          ? 'lib-filter px-3.5 py-1.5 rounded-full text-sm font-medium bg-slate-800 text-white'
+          : 'lib-filter px-3.5 py-1.5 rounded-full text-sm font-medium bg-white text-slate-600 border border-slate-200 hover:bg-slate-50';
+      });
+      renderLibrary();
+    }
+
+    function renderLibrary() {
+      const grid = document.getElementById('library-grid');
+      const query = (document.getElementById('library-search').value || '').trim().toLowerCase();
+
+      const filtered = lists.filter(list => {
+        if (libraryFilter !== 'ALL' && list.lang !== libraryFilter) return false;
+        if (!query) return true;
+        return list.title.toLowerCase().includes(query) ||
+               list.items.some(it => it.text.toLowerCase().includes(query));
+      });
+
+      if (!filtered.length) {
+        grid.innerHTML = `
+          <div class="col-span-full bg-white rounded-3xl border border-dashed border-slate-300 p-12 text-center">
+            <p class="text-slate-500 font-medium mb-3">找不到符合條件的默書清單</p>
+            <button onclick="openEditorModal()" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-sm font-semibold">立即建立新默書</button>
+          </div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(list => {
+        const badge = getLangBadge(list.lang);
+        const total = list.items.length;
+        const mastered = list.items.filter(i => i.mastered).length;
+        const pct = total ? Math.round((mastered / total) * 100) : 0;
+        const isSelected = list.id === currentListId;
+        const previewWords = list.items.slice(0, 5).map(i => i.text).join('、');
+
+        return `
+          <div class="bg-white rounded-3xl border ${isSelected ? 'border-brand-500 ring-2 ring-brand-500/15' : 'border-slate-200/90'} shadow-sm hover:shadow-md transition p-5 flex flex-col justify-between">
+            <div>
+              <div class="flex items-start justify-between gap-2 mb-2.5">
+                <span class="px-2.5 py-0.5 rounded-lg text-xs font-semibold border ${badge.cls}">${badge.label}</span>
+                <div class="flex items-center gap-1">
+                  <button onclick="openEditorModal('${list.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-brand-600 hover:bg-slate-100" title="編輯">
+                    <i data-lucide="edit-3" class="w-4 h-4"></i>
+                  </button>
+                  <button onclick="deleteList('${list.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="刪除">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                  </button>
+                </div>
+              </div>
+
+              <h3 class="font-bold text-slate-900 text-base mb-1.5 line-clamp-1">${escapeHtml(list.title)}</h3>
+              <p class="text-xs text-slate-500 line-clamp-2 min-h-[32px] font-kai">${escapeHtml(previewWords)}${total > 5 ? '...' : ''}</p>
+            </div>
+
+            <div class="mt-4 pt-3 border-t border-slate-100 space-y-3">
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="text-slate-500">掌握進度 (${mastered}/${total})</span>
+                  <span class="font-bold text-slate-700">${pct}%</span>
+                </div>
+                <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                  <div class="h-full bg-emerald-500 rounded-full" style="width: ${pct}%"></div>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2">
+                <button onclick="selectList('${list.id}', true, 'dictation')" class="py-2 px-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition">
+                  <i data-lucide="play" class="w-3.5 h-3.5"></i> 開始默書
+                </button>
+                <button onclick="selectList('${list.id}', true, 'flashcard')" class="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+                  <i data-lucide="pen-tool" class="w-3.5 h-3.5"></i> 溫習筆順
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+    }
+
+    function selectList(id, shouldSwitch = false, targetTab = 'dictation') {
+      currentListId = id;
+      const list = getCurrentList();
+      if (!list) return;
+
+      const badge = getLangBadge(list.lang);
+      const badgeEl = document.getElementById('active-list-badge');
+      badgeEl.textContent = badge.label;
+      badgeEl.className = `px-2 py-0.5 rounded-md text-xs font-semibold border ${badge.cls}`;
+      document.getElementById('active-list-title').textContent = list.title;
+      updateActiveProgressBanner();
+
+      // Sync language selector automatically
+      const langSelect = document.getElementById('set-lang');
+      if (langSelect) {
+        langSelect.value = list.lang;
+        onLangChange();
+      }
+
+      renderLibrary();
+      if (shouldSwitch) switchTab(targetTab);
+    }
+
+    function updateActiveProgressBanner() {
+      const list = getCurrentList();
+      if (!list) return;
+      const mastered = list.items.filter(i => i.mastered).length;
+      document.getElementById('active-list-progress').textContent = `已掌握 ${mastered} / ${list.items.length}`;
+    }
+
+    function deleteList(id) {
+      if (lists.length <= 1) {
+        alert('至少需要保留一份默書清單。');
+        return;
+      }
+      if (!confirm('確定要刪除這份默書清單嗎？')) return;
+      lists = lists.filter(l => l.id !== id);
+      if (currentListId === id) currentListId = lists[0].id;
+      saveStorage();
+      selectList(currentListId, false);
+    }
+
+    // ==================== EDITOR MODAL & SMART SEGMENTATION ====================
+    function openEditorModal(listId = null) {
+      editingListId = listId;
+      const modal = document.getElementById('editor-modal');
+      modal.classList.remove('hidden');
+
+      if (listId) {
+        const list = lists.find(l => l.id === listId);
+        document.getElementById('editor-modal-title').textContent = '編輯默書清單';
+        document.getElementById('edit-title').value = list.title;
+        document.getElementById('edit-lang').value = list.lang;
+        draftSegments = list.items.map(i => i.text);
+        document.getElementById('edit-raw-text').value = draftSegments.join('\n');
+      } else {
+        document.getElementById('editor-modal-title').textContent = '新增默書清單';
+        document.getElementById('edit-title').value = '';
+        document.getElementById('edit-lang').value = 'zh-HK';
+        document.getElementById('edit-raw-text').value = '';
+        draftSegments = [];
+      }
+      renderSegmentPreview();
+      lucide.createIcons();
+    }
+
+    function closeEditorModal() {
+      document.getElementById('editor-modal').classList.add('hidden');
+    }
+
+    function autoCleanAndSplit(mode) {
+      let raw = document.getElementById('edit-raw-text').value;
+      // Remove leading numbers/bullets like "1.", "2)", "(1)", "一、"
+      raw = raw.replace(/^\s*(\d+[\.\)、\s]+|\(\d+\)\s*|[一二三四五六七八九十]+、\s*)/gm, '');
+      
+      let parts = [];
+      if (mode === 'line') {
+        parts = raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      } else {
+        parts = raw.split(/[\r\n、，,；;]+/).map(s => s.trim()).filter(Boolean);
+      }
+      draftSegments = parts;
+      document.getElementById('edit-raw-text').value = draftSegments.join('\n');
+      renderSegmentPreview();
+    }
+
+    function syncSegmentsFromTextarea() {
+      const raw = document.getElementById('edit-raw-text').value;
+      draftSegments = raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      renderSegmentPreview();
+    }
+
+    function mergeSegments(idx) {
+      if (idx < 0 || idx >= draftSegments.length - 1) return;
+      const isEng = document.getElementById('edit-lang').value.startsWith('en');
+      const joiner = isEng ? ' ' : '';
+      draftSegments[idx] = draftSegments[idx] + joiner + draftSegments[idx + 1];
+      draftSegments.splice(idx + 1, 1);
+      document.getElementById('edit-raw-text').value = draftSegments.join('\n');
+      renderSegmentPreview();
+    }
+
+    function renderSegmentPreview() {
+      document.getElementById('segment-count').textContent = draftSegments.length;
+      const box = document.getElementById('segment-preview-box');
+      if (!draftSegments.length) {
+        box.innerHTML = '<span class="text-xs text-slate-400">輸入文字後會在此顯示分段詞語...</span>';
+        return;
+      }
+
+      box.innerHTML = draftSegments.map((seg, idx) => {
+        const mergeBtn = idx < draftSegments.length - 1
+          ? `<button type="button" onclick="mergeSegments(${idx})" title="與下一項合併" class="w-5 h-5 rounded-full bg-slate-200 hover:bg-brand-600 hover:text-white text-slate-600 text-xs flex items-center justify-center transition">+</button>`
+          : '';
+        return `
+          <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-medium text-slate-800 shadow-2xs">
+            <span class="text-slate-400 text-[10px]">${idx + 1}.</span> ${escapeHtml(seg)}
+          </span>
+          ${mergeBtn}
+        `;
+      }).join('');
+    }
+
+    function saveDictationList() {
+      const title = document.getElementById('edit-title').value.trim() || '未命名默書';
+      const lang = document.getElementById('edit-lang').value;
+      syncSegmentsFromTextarea();
+
+      if (!draftSegments.length) {
+        alert('請至少輸入一項默書內容。');
+        return;
+      }
+
+      if (editingListId) {
+        const existing = lists.find(l => l.id === editingListId);
+        const oldMap = new Map(existing.items.map(i => [i.text, i.mastered]));
+        existing.title = title;
+        existing.lang = lang;
+        existing.items = draftSegments.map(text => ({
+          text,
+          mastered: oldMap.get(text) || false
+        }));
+      } else {
+        const newList = {
+          id: 'list-' + Date.now(),
+          title,
+          lang,
+          items: draftSegments.map(text => ({ text, mastered: false }))
+        };
+        lists.unshift(newList);
+        currentListId = newList.id;
+      }
+
+      saveStorage();
+      closeEditorModal();
+      selectList(currentListId, false);
+    }
+
+    // ==================== TTS & VOICE ENGINE ====================
+    function populateVoices() {
+      if (typeof speechSynthesis === 'undefined') return;
+      const voices = speechSynthesis.getVoices();
+      const select = document.getElementById('set-voice');
+      const targetLang = document.getElementById('set-lang').value;
+
+      const currentVal = select.value;
+      select.innerHTML = '<option value="">自動配對最佳系統聲線</option>';
+
+      voices.forEach((v, i) => {
+        const opt = document.createElement('option');
+        opt.value = v.name;
+        opt.textContent = `${v.name} (${v.lang})`;
+        select.appendChild(opt);
+      });
+
+      if (currentVal) select.value = currentVal;
+    }
+
+    function onLangChange() {
+      const lang = document.getElementById('set-lang').value;
+      const spellCheck = document.getElementById('set-spell-letters');
+      if (lang.startsWith('en')) {
+        document.getElementById('voice-hint').textContent = '提示：英文默書可開啟「逐個字母拼讀」輔助小朋友記串法。';
+      } else {
+        spellCheck.checked = false;
+        document.getElementById('voice-hint').textContent = '提示：iOS 建議選 Sin-ji (粵語)；Android 請確保已開啟 Google 語音合成。';
+      }
+    }
+
+    function formatTextWithPunctuation(text, lang, readPunct) {
+      if (!readPunct) return text;
+
+      if (lang === 'zh-HK') {
+        return text
+          .replace(/……|\.\.\./g, '，省略號，')
+          .replace(/，/g, '，逗號，')
+          .replace(/。/g, '。句號。')
+          .replace(/、/g, '、頓號、')
+          .replace(/？/g, '？問號？')
+          .replace(/！/g, '！感嘆號！')
+          .replace(/：/g, '：冒號：')
+          .replace(/；/g, '；分號；')
+          .replace(/[「『]/g, '，開引號，')
+          .replace(/[」』]/g, '，關引號，')
+          .replace(/《/g, '，開書名號，')
+          .replace(/》/g, '，關書名號，');
+      } else if (lang === 'zh-CN') {
+        return text
+          .replace(/……|\.\.\./g, '，省略号，')
+          .replace(/，/g, '，逗号，')
+          .replace(/。/g, '。句号。')
+          .replace(/、/g, '、顿号、')
+          .replace(/？/g, '？问号？')
+          .replace(/！/g, '！感叹号！')
+          .replace(/：/g, '：冒号：')
+          .replace(/；/g, '；分号；')
+          .replace(/[「『“]/g, '，前引号，')
+          .replace(/[」』”]/g, '，后引号，')
+          .replace(/《/g, '，前书名号，')
+          .replace(/》/g, '，后书名号，');
+      } else {
+        return text
+          .replace(/\.\.\./g, ', ellipsis, ')
+          .replace(/,/g, ', comma, ')
+          .replace(/\./g, '. period. ')
+          .replace(/\?/g, '? question mark? ')
+          .replace(/!/g, '! exclamation mark! ')
+          .replace(/:/g, ': colon: ')
+          .replace(/;/g, '; semicolon; ');
+      }
+    }
+
+    function speakAsync(text, langOverride = null) {
+      return new Promise(resolve => {
+        if (typeof speechSynthesis === 'undefined') {
+          setTimeout(resolve, 1000);
+          return;
+        }
+        speechSynthesis.cancel();
+
+        const lang = langOverride || document.getElementById('set-lang').value;
+        const rate = parseFloat(document.getElementById('set-rate').value) || 0.85;
+        const chosenVoiceName = document.getElementById('set-voice').value;
+        const voices = speechSynthesis.getVoices();
+
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = lang;
+        utter.rate = rate;
+
+        if (chosenVoiceName) {
+          const v = voices.find(voice => voice.name === chosenVoiceName);
+          if (v) utter.voice = v;
+        } else {
+          // Smart matching for zh-HK / zh-CN / en
+          const exact = voices.find(v => v.lang.toLowerCase() === lang.toLowerCase());
+          const prefix = voices.find(v => v.lang.toLowerCase().startsWith(lang.slice(0, 2).toLowerCase()));
+          if (exact) utter.voice = exact;
+          else if (prefix) utter.voice = prefix;
+        }
+
+        utter.onend = () => resolve();
+        utter.onerror = () => resolve();
+        speechSynthesis.speak(utter);
+      });
+    }
+
+    // ==================== AUTO-TEACHER DICTATION ENGINE ====================
+    function updateSettingLabels() {
+      document.getElementById('val-rate').textContent = `${document.getElementById('set-rate').value}x`;
+      document.getElementById('val-repeat').textContent = `讀 ${document.getElementById('set-repeat').value} 次`;
+      document.getElementById('val-inner-pause').textContent = `${document.getElementById('set-inner-pause').value} 秒`;
+      document.getElementById('val-next-pause').textContent = `${document.getElementById('set-next-pause').value} 秒`;
+    }
+
+    function prepareDictationView(onlyUnmastered = false) {
+      stopDictation();
+      const list = getCurrentList();
+      let items = list.items.map((item, idx) => ({ ...item, originalIdx: idx }));
+      if (onlyUnmastered) {
+        items = items.filter(i => !i.mastered);
+        if (!items.length) {
+          alert('太棒了！這份默書所有項目都已經標記為「已掌握」。');
+          items = list.items.map((item, idx) => ({ ...item, originalIdx: idx }));
+        }
+      }
+
+      if (document.getElementById('set-shuffle').checked) {
+        items.sort(() => Math.random() - 0.5);
+      }
+
+      playbackQueue = items;
+      currentQueueIdx = 0;
+      revealAllList = false;
+      document.getElementById('btn-reveal-all').innerHTML = '<i data-lucide="eye" class="w-3.5 h-3.5"></i> 顯示全部對卷';
+
+      updateStageUI('idle', '準備就緒', '點擊下方「老師開始默書」', playbackQueue[0]?.text || '無內容');
+      renderDictationChecklist();
+      lucide.createIcons();
+    }
+
+    function startUnmasteredOnly() {
+      prepareDictationView(true);
+      toggleDictationPlay();
+    }
+
+    function renderDictationChecklist() {
+      const container = document.getElementById('dictation-items-list');
+      const list = getCurrentList();
+      const antiPeek = document.getElementById('opt-antipeek').checked && !revealAllList;
+
+      container.innerHTML = list.items.map((item, idx) => {
+        const isCurrent = playbackQueue[currentQueueIdx]?.originalIdx === idx;
+        return `
+          <div class="py-3 px-2 flex items-center justify-between gap-3 ${isCurrent ? 'bg-brand-50/50 rounded-xl' : ''}">
+            <div class="flex items-center gap-3 flex-1 min-w-0">
+              <span class="w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center ${isCurrent ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-500'}">${idx + 1}</span>
+              <p onclick="this.classList.toggle('peek-revealed')" class="font-kai text-lg font-medium text-slate-800 truncate cursor-pointer ${antiPeek ? 'peek-blur' : ''}">
+                ${escapeHtml(item.text)}
+              </p>
+            </div>
+
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button onclick="speakSingleItem(${idx})" class="p-1.5 rounded-lg text-slate-400 hover:text-brand-600 hover:bg-slate-100" title="單獨朗讀">
+                <i data-lucide="volume-2" class="w-4 h-4"></i>
+              </button>
+              <button onclick="toggleItemMastery(${idx})" class="px-2.5 py-1 rounded-lg text-xs font-semibold border transition ${item.mastered ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-white text-slate-500 border-slate-200 hover:border-amber-300 hover:text-amber-700'}">
+                ${item.mastered ? '✓ 已掌握' : '未掌握'}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+    }
+
+    function toggleAntiPeek() {
+      const antiPeek = document.getElementById('opt-antipeek').checked;
+      const wordBox = document.getElementById('stage-word-text');
+      wordBox.classList.toggle('peek-blur', antiPeek && !revealAllList);
+      renderDictationChecklist();
+    }
+
+    function revealCurrentStageWord() {
+      document.getElementById('stage-word-text').classList.toggle('peek-revealed');
+    }
+
+    function toggleRevealAllList() {
+      revealAllList = !revealAllList;
+      document.getElementById('btn-reveal-all').innerHTML = revealAllList
+        ? '<i data-lucide="eye-off" class="w-3.5 h-3.5"></i> 隱藏原文'
+        : '<i data-lucide="eye" class="w-3.5 h-3.5"></i> 顯示全部對卷';
+      toggleAntiPeek();
+      lucide.createIcons();
+    }
+
+    function toggleItemMastery(idx) {
+      const list = getCurrentList();
+      list.items[idx].mastered = !list.items[idx].mastered;
+      saveStorage();
+      updateActiveProgressBanner();
+      renderDictationChecklist();
+      renderLibrary();
+    }
+
+    function speakSingleItem(idx) {
+      const list = getCurrentList();
+      const text = list.items[idx].text;
+      const lang = document.getElementById('set-lang').value;
+      const readPunct = document.getElementById('set-punctuation').checked;
+      speakAsync(formatTextWithPunctuation(text, lang, readPunct), lang);
+    }
+
+    function updateStageUI(mode, statusTitle, subTitle, wordText) {
+      const card = document.getElementById('stage-card');
+      const iconWrap = document.getElementById('stage-icon-wrap');
+      const statusEl = document.getElementById('stage-status-label');
+      const subEl = document.getElementById('stage-sub-label');
+      const wordEl = document.getElementById('stage-word-text');
+      const counterEl = document.getElementById('stage-counter');
+      const barEl = document.getElementById('dictation-progress-bar');
+
+      const total = playbackQueue.length || 1;
+      counterEl.textContent = `第 ${Math.min(currentQueueIdx + 1, total)} / ${total} 項`;
+      barEl.style.width = `${Math.round(((currentQueueIdx) / total) * 100)}%`;
+
+      statusEl.textContent = statusTitle;
+      subEl.textContent = subTitle;
+      wordEl.textContent = wordText;
+      wordEl.classList.remove('peek-revealed');
+
+      const antiPeek = document.getElementById('opt-antipeek').checked && !revealAllList;
+      wordEl.classList.toggle('peek-blur', antiPeek && mode !== 'done');
+
+      if (mode === 'listening') {
+        card.className = 'bg-amber-50/40 rounded-3xl border-2 border-amber-300 shadow-sm p-6 sm:p-8 text-center relative overflow-hidden transition-colors duration-300';
+        iconWrap.className = 'w-16 h-16 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center mb-4 scale-105 transition-transform';
+        statusEl.className = 'text-base font-bold text-amber-700 tracking-wide mb-1';
+      } else if (mode === 'writing') {
+        card.className = 'bg-emerald-50/40 rounded-3xl border-2 border-emerald-300 shadow-sm p-6 sm:p-8 text-center relative overflow-hidden transition-colors duration-300';
+        iconWrap.className = 'w-16 h-16 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mb-4 transition-transform';
+        statusEl.className = 'text-base font-bold text-emerald-700 tracking-wide mb-1';
+      } else {
+        card.className = 'bg-white rounded-3xl border border-slate-200/90 shadow-sm p-6 sm:p-8 text-center relative overflow-hidden transition-colors duration-300';
+        iconWrap.className = 'w-16 h-16 rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center mb-4 transition-transform';
+        statusEl.className = 'text-sm font-semibold text-brand-600 tracking-wide mb-1';
+      }
+    }
+
+    function sleepWithCountdown(seconds, sessionId, onTick) {
+      return new Promise(resolve => {
+        let remaining = seconds;
+        onTick(remaining);
+        const timer = setInterval(() => {
+          if (sessionId !== playSessionId || !isPlaying) {
+            clearInterval(timer);
+            resolve(false);
+            return;
+          }
+          remaining--;
+          if (remaining <= 0) {
+            clearInterval(timer);
+            resolve(true);
+          } else {
+            onTick(remaining);
+          }
+        }, 1000);
+      });
+    }
+
+    async function toggleDictationPlay() {
+      if (isPlaying) {
+        // Pause
+        isPlaying = false;
+        playSessionId++;
+        if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
+        document.getElementById('play-pause-text').textContent = '繼續默書';
+        updateStageUI('idle', '已暫停默書', '隨時點擊「繼續默書」接續', playbackQueue[currentQueueIdx]?.text || '');
+        return;
+      }
+
+      if (!playbackQueue.length) prepareDictationView();
+      isPlaying = true;
+      const mySession = ++playSessionId;
+      document.getElementById('play-pause-text').textContent = '暫停默書';
+
+      // Optional 5-second prep countdown on first item
+      if (currentQueueIdx === 0 && document.getElementById('set-prep-countdown').checked) {
+        const ok = await sleepWithCountdown(5, mySession, sec => {
+          updateStageUI('writing', `準備拎筆 (${sec} 秒後開始)`, '坐定定，準備好默書紙同鉛筆', playbackQueue[0].text);
+        });
+        if (!ok) return;
+      }
+
+      while (currentQueueIdx < playbackQueue.length && isPlaying && mySession === playSessionId) {
+        renderDictationChecklist();
+        const item = playbackQueue[currentQueueIdx];
+        const lang = document.getElementById('set-lang').value;
+        const repeats = parseInt(document.getElementById('set-repeat').value, 10) || 3;
+        const innerPause = parseInt(document.getElementById('set-inner-pause').value, 10) || 3;
+        const nextPause = parseInt(document.getElementById('set-next-pause').value, 10) || 8;
+        const readPunct = document.getElementById('set-punctuation').checked;
+        const spellLetters = document.getElementById('set-spell-letters').checked;
+
+        const spokenText = formatTextWithPunctuation(item.text, lang, readPunct);
+
+        for (let r = 1; r <= repeats; r++) {
+          if (!isPlaying || mySession !== playSessionId) return;
+          updateStageUI('listening', `老師朗讀中 (第 ${r} / ${repeats} 遍)`, '留心聽清楚讀音同標點', item.text);
+          await speakAsync(spokenText, lang);
+
+          if (spellLetters && lang.startsWith('en') && r === 1 && !item.text.includes(' ')) {
+            const letters = item.text.split('').join(', ');
+            await speakAsync(letters, lang);
+          }
+
+          if (r < repeats) {
+            const ok = await sleepWithCountdown(innerPause, mySession, sec => {
+              updateStageUI('writing', `請書寫 (${sec} 秒後重讀)`, `準備第 ${r + 1} 遍朗讀`, item.text);
+            });
+            if (!ok) return;
+          }
+        }
+
+        // Writing pause before moving to next item
+        const okNext = await sleepWithCountdown(nextPause, mySession, sec => {
+          updateStageUI('writing', `請書寫 (${sec} 秒後下一項)`, '寫完檢查一下筆劃同標點', item.text);
+        });
+        if (!okNext) return;
+
+        currentQueueIdx++;
+      }
+
+      if (mySession === playSessionId && currentQueueIdx >= playbackQueue.length) {
+        isPlaying = false;
+        document.getElementById('play-pause-text').textContent = '重新開始';
+        document.getElementById('dictation-progress-bar').style.width = '100%';
+        revealAllList = true;
+        toggleAntiPeek();
+        updateStageUI('done', '🎉 默書完成！', '已自動顯示全部原文，請在下方核對並標記掌握進度', '默書完成，辛苦晒！');
+        currentQueueIdx = 0;
+      }
+    }
+
+    function repeatCurrentNow() {
+      if (!playbackQueue.length) return;
+      const item = playbackQueue[currentQueueIdx];
+      const lang = document.getElementById('set-lang').value;
+      const readPunct = document.getElementById('set-punctuation').checked;
+      speakAsync(formatTextWithPunctuation(item.text, lang, readPunct), lang);
+    }
+
+    function prevDictationItem() {
+      if (!playbackQueue.length) return;
+      const wasPlaying = isPlaying;
+      if (isPlaying) { isPlaying = false; playSessionId++; }
+      currentQueueIdx = Math.max(0, currentQueueIdx - 1);
+      renderDictationChecklist();
+      updateStageUI('idle', '已切換至上一項', '點擊播放繼續', playbackQueue[currentQueueIdx].text);
+      if (wasPlaying) toggleDictationPlay();
+    }
+
+    function nextDictationItem() {
+      if (!playbackQueue.length) return;
+      const wasPlaying = isPlaying;
+      if (isPlaying) { isPlaying = false; playSessionId++; }
+      currentQueueIdx = Math.min(playbackQueue.length - 1, currentQueueIdx + 1);
+      renderDictationChecklist();
+      updateStageUI('idle', '已切換至下一項', '點擊播放繼續', playbackQueue[currentQueueIdx].text);
+      if (wasPlaying) toggleDictationPlay();
+    }
+
+    function stopDictation() {
+      isPlaying = false;
+      playSessionId++;
+      if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
+      const btnText = document.getElementById('play-pause-text');
+      if (btnText) btnText.textContent = '老師開始默書';
+    }
+
+    // ==================== FLASHCARDS, SCRATCHPAD & HANZIWRITER ====================
+    function renderFlashcard() {
+      const list = getCurrentList();
+      if (!list || !list.items.length) return;
+      if (fcIndex >= list.items.length) fcIndex = 0;
+
+      const item = list.items[fcIndex];
+      const blind = document.getElementById('fc-blind-mode').checked;
+
+      document.getElementById('fc-counter').textContent = `字卡 ${fcIndex + 1} / ${list.items.length}`;
+      const wordEl = document.getElementById('fc-word-display');
+      wordEl.textContent = item.text;
+      wordEl.classList.toggle('peek-blur', blind);
+      wordEl.classList.remove('peek-revealed');
+
+      document.getElementById('btn-fc-reveal').classList.toggle('hidden', !blind);
+
+      const masteryBtn = document.getElementById('btn-fc-mastery');
+      if (item.mastered) {
+        masteryBtn.className = 'px-5 py-2.5 rounded-xl bg-emerald-600 text-white font-semibold text-sm flex items-center gap-1.5 shadow-xs';
+        masteryBtn.innerHTML = '<i data-lucide="check-circle-2" class="w-4 h-4"></i> 已掌握';
+      } else {
+        masteryBtn.className = 'px-5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-semibold text-sm flex items-center gap-1.5';
+        masteryBtn.innerHTML = '<i data-lucide="circle" class="w-4 h-4"></i> 標記已掌握';
+      }
+
+      // Extract Chinese characters for Stroke Order pills
+      const cjkChars = item.text.match(/[\u4e00-\u9fa5]/g) || [];
+      const pillsBox = document.getElementById('fc-char-pills');
+      if (cjkChars.length) {
+        document.getElementById('fc-hint-text').textContent = '點擊下方單字可查看筆順動畫及互動寫字測試';
+        pillsBox.innerHTML = cjkChars.map(ch => `
+          <button onclick="loadHanziCharacter('${ch}')" class="w-9 h-9 rounded-xl bg-white border border-slate-200 hover:border-brand-500 hover:text-brand-600 font-kai text-lg font-bold shadow-2xs transition">
+            ${ch}
+          </button>
+        `).join('');
+        loadHanziCharacter(cjkChars[0]);
+      } else {
+        document.getElementById('fc-hint-text').textContent = '點擊右上角喇叭聆聽發音，並在下方草稿板練習拼寫';
+        pillsBox.innerHTML = '';
+        showHanziFallback();
+      }
+
+      clearScratchpad();
+      if (blind) speakFlashcard();
+      lucide.createIcons();
+    }
+
+    function revealFlashcardBlind() {
+      document.getElementById('fc-word-display').classList.add('peek-revealed');
+    }
+
+    function speakFlashcard() {
+      const list = getCurrentList();
+      const item = list.items[fcIndex];
+      speakAsync(item.text, list.lang);
+    }
+
+    function prevFlashcard() {
+      const len = getCurrentList().items.length;
+      fcIndex = (fcIndex - 1 + len) % len;
+      renderFlashcard();
+    }
+
+    function nextFlashcard() {
+      const len = getCurrentList().items.length;
+      fcIndex = (fcIndex + 1) % len;
+      renderFlashcard();
+    }
+
+    function toggleCurrentMastery() {
+      const list = getCurrentList();
+      list.items[fcIndex].mastered = !list.items[fcIndex].mastered;
+      saveStorage();
+      updateActiveProgressBanner();
+      renderFlashcard();
+      renderLibrary();
+    }
+
+    // HanziWriter Functions
+    function loadHanziCharacter(char) {
+      currentHanziChar = char;
+      document.getElementById('stroke-char-label').textContent = char;
+      document.getElementById('hanzi-fallback-msg').classList.add('hidden');
+      const target = document.getElementById('hanzi-writer-target');
+      target.classList.remove('hidden');
+      target.innerHTML = '';
+      document.getElementById('stroke-quiz-feedback').textContent = '';
+
+      if (typeof HanziWriter === 'undefined') {
+        document.getElementById('stroke-quiz-feedback').textContent = '筆順數據庫載入中，請檢查網絡連線';
+        return;
+      }
+
+      hanziWriterInstance = HanziWriter.create('hanzi-writer-target', char, {
+        width: 220,
+        height: 220,
+        padding: 12,
+        strokeColor: '#1E293B',
+        radicalColor: '#4F46E5',
+        outlineColor: '#CBD5E1',
+        drawingColor: '#4F46E5',
+        drawingWidth: 16,
+        showOutline: true,
+        strokeAnimationSpeed: 1,
+        delayBetweenStrokes: 250
+      });
+    }
+
+    function showHanziFallback() {
+      document.getElementById('stroke-char-label').textContent = '—';
+      document.getElementById('hanzi-writer-target').classList.add('hidden');
+      document.getElementById('hanzi-fallback-msg').classList.remove('hidden');
+    }
+
+    function lookupCustomHanzi() {
+      const val = document.getElementById('custom-hanzi-input').value.trim();
+      if (/[\u4e00-\u9fa5]/.test(val)) {
+        loadHanziCharacter(val[0]);
+      } else {
+        alert('請輸入一個繁體或簡體中文字。');
+      }
+    }
+
+    function animateHanzi() {
+      if (!hanziWriterInstance) return;
+      document.getElementById('stroke-quiz-feedback').textContent = '正在示範標準筆順...';
+      hanziWriterInstance.animateCharacter({
+        onComplete: () => {
+          document.getElementById('stroke-quiz-feedback').textContent = '示範完畢！可按「互動寫字檢測」試寫';
+        }
+      });
+    }
+
+    function quizHanzi() {
+      if (!hanziWriterInstance) return;
+      const fb = document.getElementById('stroke-quiz-feedback');
+      fb.textContent = '請在米字格內按正確筆順書寫...';
+      fb.className = 'text-xs font-semibold text-amber-600 mt-3 h-4 text-center';
+
+      hanziWriterInstance.quiz({
+        onMistake: () => {
+          fb.textContent = '筆順或方向有誤，請留意提示再試！';
+          fb.className = 'text-xs font-semibold text-rose-600 mt-3 h-4 text-center';
+        },
+        onCorrectStroke: (data) => {
+          fb.textContent = `很好！還剩 ${data.strokesRemaining} 筆`;
+          fb.className = 'text-xs font-semibold text-brand-600 mt-3 h-4 text-center';
+        },
+        onComplete: (summary) => {
+          fb.textContent = `🎉 完成書寫！總共錯誤 ${summary.totalMistakes} 次`;
+          fb.className = 'text-xs font-semibold text-emerald-600 mt-3 h-4 text-center';
+        }
+      });
+    }
+
+    // HTML5 Touch/Stylus Scratchpad Canvas
+    let isDrawingCanvas = false;
+    function initScratchpad() {
+      const canvas = document.getElementById('scratchpad-canvas');
+      const ctx = canvas.getContext('2d');
+
+      const getPos = (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return { x: clientX - rect.left, y: clientY - rect.top };
+      };
+
+      const start = (e) => {
+        isDrawingCanvas = true;
+        const pos = getPos(e);
+        ctx.beginPath();
+        ctx.moveTo(pos.x, pos.y);
+      };
+
+      const move = (e) => {
+        if (!isDrawingCanvas) return;
+        e.preventDefault();
+        const pos = getPos(e);
+        ctx.lineWidth = 3.5;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#1E293B';
+        ctx.lineTo(pos.x, pos.y);
+        ctx.stroke();
+      };
+
+      const end = () => { isDrawingCanvas = false; };
+
+      canvas.addEventListener('mousedown', start);
+      canvas.addEventListener('mousemove', move);
+      window.addEventListener('mouseup', end);
+
+      canvas.addEventListener('touchstart', start, { passive: false });
+      canvas.addEventListener('touchmove', move, { passive: false });
+      canvas.addEventListener('touchend', end);
+    }
+
+    function resizeScratchpad() {
+      const canvas = document.getElementById('scratchpad-canvas');
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width > 0) {
+        canvas.width = rect.width;
+        canvas.height = rect.height;
+      }
+    }
+
+    function clearScratchpad() {
+      const canvas = document.getElementById('scratchpad-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+
+    // ==================== SPELLING & RECALL GAME ====================
+    function startGameMode() {
+      gameIndex = 0;
+      gameScore = 0;
+      document.getElementById('game-score-badge').textContent = '答對：0 題';
+      loadGameQuestion();
+    }
+
+    function loadGameQuestion() {
+      const list = getCurrentList();
+      if (!list || !list.items.length) return;
+      if (gameIndex >= list.items.length) gameIndex = 0;
+
+      const item = list.items[gameIndex];
+      document.getElementById('game-q-num').textContent = `第 ${gameIndex + 1} / ${list.items.length} 題`;
+      document.getElementById('game-hint').textContent = `提示：共 ${item.text.length} 個字元`;
+      document.getElementById('game-answer-input').value = '';
+      document.getElementById('game-feedback-box').classList.add('hidden');
+      speakGameQuestion();
+    }
+
+    function speakGameQuestion() {
+      const list = getCurrentList();
+      const item = list.items[gameIndex];
+      speakAsync(item.text, list.lang);
+    }
+
+    function checkGameAnswer() {
+      const list = getCurrentList();
+      const target = list.items[gameIndex].text.trim();
+      const input = document.getElementById('game-answer-input').value.trim();
+      if (!input) return;
+
+      const box = document.getElementById('game-feedback-box');
+      const title = document.getElementById('game-feedback-title');
+      const diff = document.getElementById('game-feedback-diff');
+      box.classList.remove('hidden');
+
+      if (input === target) {
+        gameScore++;
+        document.getElementById('game-score-badge').textContent = `答對：${gameScore} 題`;
+        box.className = 'p-4 rounded-2xl border border-emerald-200 bg-emerald-50 text-center space-y-1';
+        title.className = 'font-bold text-sm text-emerald-700';
+        title.textContent = '✅ 完全正確！';
+        diff.innerHTML = `<span class="text-emerald-800">${escapeHtml(target)}</span>`;
+      } else {
+        box.className = 'p-4 rounded-2xl border border-rose-200 bg-rose-50 text-center space-y-1';
+        title.className = 'font-bold text-sm text-rose-700';
+        title.textContent = '❌ 再仔細對照一下：';
+        // Character-by-character mistake highlighting
+        let highlighted = '';
+        const maxLen = Math.max(target.length, input.length);
+        for (let i = 0; i < maxLen; i++) {
+          const chIn = input[i] || '';
+          const chTar = target[i] || '';
+          if (chIn === chTar) {
+            highlighted += `<span class="text-emerald-700">${escapeHtml(chIn)}</span>`;
+          } else {
+            highlighted += `<span class="text-rose-600 underline decoration-2">${escapeHtml(chIn || '_')}</span>`;
+          }
+        }
+        diff.innerHTML = `<div>你輸入：${highlighted}</div><div class="text-slate-700 text-sm mt-1">正確答案：<span class="font-bold text-brand-700">${escapeHtml(target)}</span></div>`;
+      }
+    }
+
+    function nextGameQuestion() {
+      const len = getCurrentList().items.length;
+      gameIndex = (gameIndex + 1) % len;
+      loadGameQuestion();
+    }
+
+    // ==================== WORKSHEET PRINT GENERATOR ====================
+    function openPrintModal() {
+      document.getElementById('print-modal').classList.remove('hidden');
+      renderWorksheetPreview();
+      lucide.createIcons();
+    }
+
+    function closePrintModal() {
+      document.getElementById('print-modal').classList.add('hidden');
+    }
+
+    function renderWorksheetPreview() {
+      const list = getCurrentList();
+      const mode = document.querySelector('input[name="ws-mode"]:checked').value;
+      const isEng = list.lang.startsWith('en');
+
+      const rowsHtml = list.items.map((item, idx) => {
+        if (isEng) {
+          return `
+            <div class="page-break py-3 border-b border-slate-200 flex items-center gap-4">
+              <span class="w-6 text-sm font-bold text-slate-500">${idx + 1}.</span>
+              <div class="flex-1">
+                ${mode === 'practice' ? `<div class="en-textbook text-lg font-bold text-slate-400 mb-1">${escapeHtml(item.text)}</div>` : ''}
+                <div class="h-8 border-b border-slate-400"></div>
+              </div>
+            </div>
+          `;
+        } else {
+          const chars = item.text.split('');
+          const boxes = chars.map(ch => {
+            const isPunct = /[，。、？！：；「」『』《》\s]/.test(ch);
+            if (isPunct) {
+              return `<div class="w-10 h-12 flex items-end justify-center pb-1 font-kai text-xl text-slate-600">${mode === 'practice' ? ch : ''}</div>`;
+            }
+            return `
+              <div class="mizige w-12 h-12 flex items-center justify-center font-kai text-2xl ${mode === 'practice' ? 'text-slate-300' : 'text-transparent'}">
+                ${escapeHtml(ch)}
+              </div>
+            `;
+          }).join('');
+
+          return `
+            <div class="page-break py-3 flex items-start gap-3">
+              <span class="w-6 pt-3 text-sm font-bold text-slate-500">${idx + 1}.</span>
+              <div class="flex flex-wrap gap-1.5">${boxes}</div>
+            </div>
+          `;
+        }
+      }).join('');
+
+      const sheetHtml = `
+        <div class="border-b-2 border-slate-800 pb-4 mb-6 flex justify-between items-end">
+          <div>
+            <h1 class="text-xl font-bold text-slate-900">${escapeHtml(list.title)}（${mode === 'practice' ? '練寫工作紙' : '默書紙'}）</h1>
+            <p class="text-xs text-slate-500 mt-1">姓名：_________________　　日期：_________________　　成績：_________</p>
+          </div>
+          <span class="text-xs text-slate-400">智默坊工作紙</span>
+        </div>
+        <div class="space-y-1">${rowsHtml}</div>
+      `;
+
+      document.getElementById('worksheet-preview-sheet').innerHTML = sheetHtml;
+      document.getElementById('print-area').innerHTML = sheetHtml;
+    }
+
+    // ==================== BACKUP EXPORT / IMPORT ====================
+    function exportData() {
+      const blob = new Blob([JSON.stringify(lists, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `zhimofang_backup_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function importData(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const imported = JSON.parse(e.target.result);
+          if (Array.isArray(imported) && imported.length) {
+            lists = imported;
+            currentListId = lists[0].id;
+            saveStorage();
+            selectList(currentListId, false);
+            alert('成功匯入默書備份！');
+          }
+        } catch (err) {
+          alert('檔案格式不正確，請選擇有效的 JSON 備份檔。');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    window.addEventListener('resize', resizeScratchpad);
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
