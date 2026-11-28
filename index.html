@@ -3,20 +3,28 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>智默坊 Dictation Studio — 零廣告中英默書與筆順助手</title>
+  <title>智默坊 Dictation Studio — 零廣告中英默書・影相OCR・筆順助手</title>
   
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- HanziWriter (Open-Source Traditional Chinese Stroke Order Engine) -->
   <script src="https://cdn.jsdelivr.net/npm/hanzi-writer@3.5/dist/hanzi-writer.min.js"></script>
+  <!-- Tesseract.js v5 (Local Browser OCR - No API Key Needed) -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <!-- PDF.js v3 (Local Browser PDF Parser) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <!-- Google Fonts: Noto Sans TC + LXGW WenKai TC (Textbook Kai Style) + Inter -->
+  <!-- Google Fonts: Noto Sans TC + LXGW WenKai TC + Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
 
   <script>
+    if (typeof pdfjsLib !== 'undefined') {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
     tailwind.config = {
       theme: {
         extend: {
@@ -49,7 +57,6 @@
       -webkit-tap-highlight-color: transparent;
     }
 
-    /* Distinct English Textbook-like Lettering (Clear I vs l) */
     .en-textbook {
       font-family: 'Inter', 'Verdana', sans-serif;
       letter-spacing: 0.02em;
@@ -76,12 +83,10 @@
       filter: blur(0);
     }
 
-    /* Custom Range Slider */
     input[type="range"] {
       accent-color: #4F46E5;
     }
 
-    /* Print Styles for Worksheet Generation */
     @media print {
       body { background: #FFFFFF !important; }
       .no-print { display: none !important; }
@@ -100,8 +105,8 @@
           <i data-lucide="book-open-check" class="w-5 h-5"></i>
         </div>
         <div>
-          <h1 class="font-bold text-lg tracking-tight text-slate-900 leading-tight">智默坊 <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 ml-1">無廣告純淨版</span></h1>
-          <p class="text-xs text-slate-500 hidden sm:block">香港中英默書・模擬老師朗讀・互動筆順・工作紙</p>
+          <h1 class="font-bold text-lg tracking-tight text-slate-900 leading-tight">智默坊 <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 ml-1">免API純淨版</span></h1>
+          <p class="text-xs text-slate-500 hidden sm:block">影相OCR・PDF匯入・模擬老師朗讀・互動筆順</p>
         </div>
       </div>
 
@@ -129,13 +134,13 @@
         </button>
         <button onclick="openEditorModal()" class="px-3.5 py-2 rounded-xl text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 shadow-sm transition flex items-center gap-1.5">
           <i data-lucide="plus" class="w-4 h-4"></i>
-          <span>新增默書</span>
+          <span>新增 / 影相匯入</span>
         </button>
       </div>
     </div>
   </header>
 
-  <!-- Active List Banner (Shows which list is currently loaded) -->
+  <!-- Active List Banner -->
   <div class="no-print bg-white border-b border-slate-200/70">
     <div class="max-w-6xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-sm">
       <div class="flex items-center gap-2">
@@ -146,7 +151,7 @@
       </div>
       <div class="flex items-center gap-2">
         <button onclick="openEditorModal(currentListId)" class="text-xs text-slate-500 hover:text-brand-600 flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-slate-100">
-          <i data-lucide="edit-3" class="w-3.5 h-3.5"></i> 編輯此默書
+          <i data-lucide="edit-3" class="w-3.5 h-3.5"></i> 編輯 / 追加掃描
         </button>
       </div>
     </div>
@@ -157,7 +162,6 @@
 
     <!-- ==================== TAB 1: LIBRARY (默書庫) ==================== -->
     <section id="view-library" class="space-y-6">
-      <!-- Filter & Backup Bar -->
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div class="flex items-center gap-1.5 overflow-x-auto pb-1">
           <button onclick="setLibraryFilter('ALL')" class="lib-filter px-3.5 py-1.5 rounded-full text-sm font-medium bg-slate-800 text-white" data-filter="ALL">全部</button>
@@ -181,7 +185,6 @@
         </div>
       </div>
 
-      <!-- Cards Grid -->
       <div id="library-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         <!-- Populated by JS -->
       </div>
@@ -191,11 +194,9 @@
     <section id="view-dictation" class="hidden">
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
         
-        <!-- Left / Top: Teacher Playback Stage (7 cols) -->
+        <!-- Left / Top: Teacher Playback Stage -->
         <div class="lg:col-span-7 space-y-5">
-          <!-- Big Status Stage Card -->
           <div id="stage-card" class="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-6 sm:p-8 text-center relative overflow-hidden transition-colors duration-300">
-            <!-- Top Progress Bar -->
             <div class="absolute top-0 left-0 right-0 h-1.5 bg-slate-100">
               <div id="dictation-progress-bar" class="h-full bg-brand-600 transition-all duration-300" style="width: 0%"></div>
             </div>
@@ -210,7 +211,6 @@
               </div>
             </div>
 
-            <!-- Dynamic Teacher State Icon & Prompt -->
             <div id="stage-visual" class="my-4 flex flex-col items-center justify-center min-h-[180px]">
               <div id="stage-icon-wrap" class="w-16 h-16 rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center mb-4 transition-transform">
                 <i id="stage-icon" data-lucide="headphones" class="w-8 h-8"></i>
@@ -218,7 +218,6 @@
               <div id="stage-status-label" class="text-sm font-semibold text-brand-600 tracking-wide mb-1">點擊下方「老師開始默書」</div>
               <div id="stage-sub-label" class="text-xs text-slate-400 mb-4">開始前會有 5 秒準備時間俾小朋友拎筆</div>
               
-              <!-- Current Word Display (Blurred when anti-peek active) -->
               <div id="stage-word-box" onclick="revealCurrentStageWord()" title="點擊可臨時偷睇" class="cursor-pointer px-6 py-3 rounded-2xl bg-slate-50 border border-slate-200/80 max-w-full">
                 <p id="stage-word-text" class="text-2xl sm:text-3xl font-bold font-kai text-slate-800 break-words">點擊開始測試</p>
               </div>
@@ -273,7 +272,7 @@
           </div>
         </div>
 
-        <!-- Right / Bottom: Teacher Settings Panel (5 cols) -->
+        <!-- Right / Bottom: Teacher Settings Panel -->
         <div class="lg:col-span-5">
           <div class="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-5 sm:p-6 space-y-5 sticky top-24">
             <div class="flex items-center gap-2 border-b border-slate-100 pb-3">
@@ -281,7 +280,6 @@
               <h3 class="font-bold text-slate-900">朗讀與節奏設定</h3>
             </div>
 
-            <!-- Language & Voice -->
             <div class="space-y-3">
               <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">默書語言 / 口音</label>
@@ -302,7 +300,6 @@
               </div>
             </div>
 
-            <!-- Sliders -->
             <div class="space-y-4 pt-2 border-t border-slate-100">
               <div>
                 <div class="flex justify-between text-xs font-semibold mb-1">
@@ -337,7 +334,6 @@
               </div>
             </div>
 
-            <!-- Toggles -->
             <div class="space-y-2.5 pt-3 border-t border-slate-100 text-sm">
               <label class="flex items-center justify-between cursor-pointer">
                 <span class="text-slate-700 font-medium">讀出標點符號（逗號、句號等）</span>
@@ -369,7 +365,6 @@
     <section id="view-flashcard" class="hidden">
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
         
-        <!-- Left: Flashcard + Scratchpad (7 cols) -->
         <div class="lg:col-span-7 space-y-5">
           <div class="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-6">
             <div class="flex items-center justify-between mb-4">
@@ -382,7 +377,6 @@
               </div>
             </div>
 
-            <!-- Main Flashcard Display -->
             <div class="min-h-[170px] rounded-2xl bg-gradient-to-br from-slate-50 to-indigo-50/40 border border-slate-200/80 flex flex-col items-center justify-center p-6 text-center relative">
               <button onclick="speakFlashcard()" class="absolute top-3 right-3 p-2.5 rounded-xl bg-white shadow-sm border border-slate-200 text-brand-600 hover:bg-brand-50 transition" title="朗讀發音">
                 <i data-lucide="volume-2" class="w-5 h-5"></i>
@@ -393,13 +387,10 @@
               </div>
               <p id="fc-hint-text" class="text-xs text-slate-400 mt-2">點擊下方中文字可查看標準筆順動畫</p>
 
-              <!-- Character Selector Pills for Stroke Order -->
-              <div id="fc-char-pills" class="flex flex-wrap justify-center gap-2 mt-4">
-                <!-- Populated dynamically -->
-              </div>
+              <div id="fc-char-pills" class="flex flex-wrap justify-center gap-2 mt-4"></div>
             </div>
 
-            <!-- Interactive Scratchpad Canvas (手寫練習板) -->
+            <!-- Interactive Scratchpad Canvas -->
             <div class="mt-5">
               <div class="flex items-center justify-between mb-2">
                 <span class="text-xs font-bold text-slate-600 flex items-center gap-1.5">
@@ -415,7 +406,6 @@
               </div>
             </div>
 
-            <!-- Navigation & Mastery Buttons -->
             <div class="mt-5 flex items-center justify-between gap-3">
               <button onclick="prevFlashcard()" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium text-sm flex items-center gap-1">
                 <i data-lucide="chevron-left" class="w-4 h-4"></i> 上一張
@@ -432,7 +422,7 @@
           </div>
         </div>
 
-        <!-- Right: HanziWriter Stroke Order & Interactive Quiz (5 cols) -->
+        <!-- Right: HanziWriter Stroke Order & Interactive Quiz -->
         <div class="lg:col-span-5">
           <div class="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-6 flex flex-col items-center">
             <div class="w-full flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
@@ -443,13 +433,11 @@
               <span id="stroke-char-label" class="text-xl font-bold font-kai text-brand-600 bg-brand-50 px-3 py-1 rounded-xl">課</span>
             </div>
 
-            <!-- Custom Character Input Lookup -->
             <div class="w-full flex gap-2 mb-4">
               <input type="text" id="custom-hanzi-input" maxlength="1" placeholder="輸入單字查筆順..." class="flex-1 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-brand-500">
               <button onclick="lookupCustomHanzi()" class="px-3.5 py-1.5 bg-slate-800 text-white text-xs font-semibold rounded-xl hover:bg-slate-700">查詢</button>
             </div>
 
-            <!-- Mi-Zi-Ge Target Box -->
             <div class="mizige w-[240px] h-[240px] rounded-2xl flex items-center justify-center relative shadow-inner">
               <div id="hanzi-writer-target" class="w-[220px] h-[220px]"></div>
               <div id="hanzi-fallback-msg" class="hidden text-center px-4 text-xs text-slate-400">
@@ -459,7 +447,6 @@
 
             <p id="stroke-quiz-feedback" class="text-xs font-semibold text-slate-500 mt-3 h-4 text-center"></p>
 
-            <!-- Stroke Action Controls -->
             <div class="grid grid-cols-2 gap-2.5 w-full mt-3">
               <button onclick="animateHanzi()" class="py-2.5 px-3 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 font-semibold text-xs flex items-center justify-center gap-1.5 transition">
                 <i data-lucide="play-circle" class="w-4 h-4"></i> 示範筆順動畫
@@ -474,7 +461,7 @@
       </div>
     </section>
 
-    <!-- ==================== TAB 4: SPELLING & RECALL GAME (串字與詞語挑戰) ==================== -->
+    <!-- ==================== TAB 4: SPELLING & RECALL GAME ==================== -->
     <section id="view-game" class="hidden max-w-2xl mx-auto">
       <div class="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-6 sm:p-8">
         <div class="flex items-center justify-between mb-6">
@@ -497,11 +484,9 @@
           <p id="game-hint" class="text-xs text-slate-500">提示：共 2 個字</p>
         </div>
 
-        <!-- Answer Input -->
         <div class="space-y-4">
           <input type="text" id="game-answer-input" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" onkeydown="if(event.key==='Enter') checkGameAnswer()" placeholder="在此輸入你聽到的字詞或英文生字..." class="en-textbook w-full text-center text-2xl font-bold py-3.5 px-4 rounded-2xl border-2 border-slate-200 focus:border-brand-500 focus:outline-none">
 
-          <!-- Comparison Feedback Box -->
           <div id="game-feedback-box" class="hidden p-4 rounded-2xl border text-center space-y-1">
             <div id="game-feedback-title" class="font-bold text-sm"></div>
             <div id="game-feedback-diff" class="en-textbook text-lg font-bold tracking-wider"></div>
@@ -541,17 +526,21 @@
     </button>
   </nav>
 
-  <!-- ==================== MODAL 1: CREATE / EDIT DICTATION LIST (分段預覽編輯器) ==================== -->
-  <div id="editor-modal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-xl overflow-hidden">
-      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-        <h3 id="editor-modal-title" class="font-bold text-lg text-slate-900">新增默書清單</h3>
+  <!-- ==================== MODAL 1: CREATE / EDIT WITH CAMERA, GALLERY OCR & PDF ==================== -->
+  <div id="editor-modal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-3xl max-w-3xl w-full max-h-[92vh] flex flex-col shadow-xl overflow-hidden">
+      <div class="px-5 sm:px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h3 id="editor-modal-title" class="font-bold text-lg text-slate-900">新增默書清單</h3>
+          <p class="text-xs text-slate-500">支援相機影相、相簿裁切識字、PDF 匯入或直接貼上文字</p>
+        </div>
         <button onclick="closeEditorModal()" class="p-1.5 rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
 
-      <div class="p-6 overflow-y-auto space-y-4 flex-1">
+      <div class="p-5 sm:p-6 overflow-y-auto space-y-4 flex-1">
+        <!-- Title & Language -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div class="sm:col-span-2">
             <label class="block text-xs font-semibold text-slate-600 mb-1">默書標題 / 單元名稱</label>
@@ -559,7 +548,7 @@
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">默書語言</label>
-            <select id="edit-lang" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-brand-500">
+            <select id="edit-lang" onchange="syncOcrLangWithListLang()" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-brand-500">
               <option value="zh-HK">中文 (粵語)</option>
               <option value="zh-CN">中文 (普通話)</option>
               <option value="en-GB">英文 (English)</option>
@@ -567,36 +556,145 @@
           </div>
         </div>
 
-        <div>
-          <div class="flex items-center justify-between mb-1">
-            <label class="text-xs font-semibold text-slate-600">貼上默書內容（每行一項，或按標點／空格自動分段）</label>
-            <div class="flex gap-1.5">
-              <button type="button" onclick="autoCleanAndSplit('line')" class="text-[11px] px-2 py-0.5 rounded bg-brand-50 text-brand-700 font-semibold hover:bg-brand-100">清除題號並按行拆分</button>
-              <button type="button" onclick="autoCleanAndSplit('punct')" class="text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold hover:bg-slate-200">按逗號／空格拆分</button>
+        <!-- Smart Import Toolbar: Camera / Photo Gallery / PDF -->
+        <div class="p-3.5 rounded-2xl bg-indigo-50/60 border border-indigo-100 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-bold text-indigo-900 flex items-center gap-1.5">
+              <i data-lucide="scan-text" class="w-4 h-4 text-brand-600"></i> 免 API 本地識字匯入（影相 / 相片 / PDF）
+            </span>
+            <span class="text-[11px] text-indigo-600/80">相片只喺本地瀏覽器處理，唔會上傳伺服器</span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <!-- Mobile Camera Capture -->
+            <label class="cursor-pointer py-2.5 px-3 rounded-xl bg-white hover:bg-brand-50 border border-indigo-200 text-brand-700 font-semibold text-xs flex flex-col sm:flex-row items-center justify-center gap-1.5 shadow-2xs transition text-center">
+              <i data-lucide="camera" class="w-4 h-4 shrink-0"></i>
+              <span>相機影相</span>
+              <input type="file" accept="image/*" capture="environment" onchange="handleImageUpload(event)" class="hidden">
+            </label>
+
+            <!-- Photo Gallery -->
+            <label class="cursor-pointer py-2.5 px-3 rounded-xl bg-white hover:bg-brand-50 border border-indigo-200 text-brand-700 font-semibold text-xs flex flex-col sm:flex-row items-center justify-center gap-1.5 shadow-2xs transition text-center">
+              <i data-lucide="image" class="w-4 h-4 shrink-0"></i>
+              <span>相簿圖片</span>
+              <input type="file" accept="image/*" onchange="handleImageUpload(event)" class="hidden">
+            </label>
+
+            <!-- PDF Upload -->
+            <label class="cursor-pointer py-2.5 px-3 rounded-xl bg-white hover:bg-brand-50 border border-indigo-200 text-brand-700 font-semibold text-xs flex flex-col sm:flex-row items-center justify-center gap-1.5 shadow-2xs transition text-center">
+              <i data-lucide="file-text" class="w-4 h-4 shrink-0"></i>
+              <span>匯入 PDF</span>
+              <input type="file" accept="application/pdf" onchange="handlePdfUpload(event)" class="hidden">
+            </label>
+          </div>
+
+          <!-- PDF Page Navigation Bar (Shown when multi-page PDF is loaded) -->
+          <div id="pdf-controls-bar" class="hidden pt-2 border-t border-indigo-200/70 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-slate-700" id="pdf-page-info">PDF 第 1 / 1 頁</span>
+              <button type="button" onclick="changePdfPage(-1)" class="px-2 py-1 rounded bg-white border border-slate-200 hover:bg-slate-50">上一頁</button>
+              <button type="button" onclick="changePdfPage(1)" class="px-2 py-1 rounded bg-white border border-slate-200 hover:bg-slate-50">下一頁</button>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="extractAllPdfText()" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white font-semibold hover:bg-slate-700">抽取全部頁文字</button>
+              <button type="button" onclick="renderCurrentPdfPageToCropper()" class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 font-semibold hover:bg-amber-200">轉為圖片框選 OCR</button>
             </div>
           </div>
-          <textarea id="edit-raw-text" rows="5" oninput="syncSegmentsFromTextarea()" placeholder="貼上課文或生字表，例如：&#10;1. 課室&#10;2. 圖書館&#10;3. 老師早安，同學們好！" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-kai focus:outline-none focus:border-brand-500"></textarea>
+
+          <!-- Interactive Crop & OCR Workbench (Shown when Image or Scanned PDF is loaded) -->
+          <div id="ocr-workbench" class="hidden pt-3 border-t border-indigo-200/70 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-bold text-slate-700 flex items-center gap-1">
+                <i data-lucide="crop" class="w-3.5 h-3.5 text-brand-600"></i> 在圖片上拖拉「框選」要默書嘅生字範圍：
+              </span>
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="rotateCropImage(-90)" class="px-2 py-1 rounded-lg bg-white border border-slate-200 text-xs text-slate-600 hover:bg-slate-50 flex items-center gap-1" title="向左轉90度">
+                  <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> 左轉
+                </button>
+                <button type="button" onclick="rotateCropImage(90)" class="px-2 py-1 rounded-lg bg-white border border-slate-200 text-xs text-slate-600 hover:bg-slate-50 flex items-center gap-1" title="向右轉90度">
+                  <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i> 右轉
+                </button>
+                <button type="button" onclick="resetCropSelection()" class="px-2 py-1 rounded-lg bg-white border border-slate-200 text-xs text-slate-600 hover:bg-slate-50">
+                  全選圖片
+                </button>
+                <button type="button" onclick="closeOcrWorkbench()" class="px-2 py-1 rounded-lg text-xs text-rose-600 hover:bg-rose-50">
+                  收起圖片
+                </button>
+              </div>
+            </div>
+
+            <!-- Crop Canvas Container -->
+            <div class="bg-slate-900/90 rounded-2xl p-2 flex justify-center items-center overflow-hidden">
+              <canvas id="crop-canvas" class="max-w-full rounded-lg cursor-crosshair touch-none"></canvas>
+            </div>
+
+            <!-- OCR Execution Controls -->
+            <div class="flex flex-wrap items-center justify-between gap-2 bg-white p-2.5 rounded-xl border border-indigo-100">
+              <div class="flex flex-wrap items-center gap-3">
+                <select id="ocr-lang-select" class="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 focus:outline-none">
+                  <option value="chi_tra+eng">繁體中文 + 英文 (中英混合)</option>
+                  <option value="chi_tra">純繁體中文 (速度較快)</option>
+                  <option value="eng">純英文 (English Only)</option>
+                </select>
+
+                <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer select-none">
+                  <input type="checkbox" id="ocr-enhance-contrast" checked class="rounded text-brand-600">
+                  <span>黑白高對比增強</span>
+                </label>
+
+                <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer select-none">
+                  <input type="checkbox" id="ocr-append-mode" class="rounded text-brand-600">
+                  <span>追加到現有文字後方</span>
+                </label>
+              </div>
+
+              <button type="button" id="btn-run-ocr" onclick="runLocalOcr()" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> 開始識別框選文字
+              </button>
+            </div>
+
+            <!-- OCR Progress Status Bar -->
+            <div id="ocr-progress-wrap" class="hidden space-y-1">
+              <div class="flex justify-between text-[11px] font-semibold text-brand-700">
+                <span id="ocr-status-text">正在初始化本地識別引擎...</span>
+                <span id="ocr-pct-text">0%</span>
+              </div>
+              <div class="w-full h-1.5 bg-indigo-100 rounded-full overflow-hidden">
+                <div id="ocr-progress-bar" class="h-full bg-brand-600 transition-all duration-200" style="width: 10%"></div>
+              </div>
+            </div>
+          </div>
         </div>
 
-        <!-- Visual Segmentation Preview (模擬《默書啦喂》分段合併/拆分預覽) -->
+        <!-- Textarea & Auto-Formatting -->
+        <div>
+          <div class="flex flex-wrap items-center justify-between gap-1 mb-1">
+            <label class="text-xs font-semibold text-slate-600">默書內容（每行一項，識別後可在此微調錯字）</label>
+            <div class="flex gap-1.5">
+              <button type="button" onclick="autoCleanAndSplit('line')" class="text-[11px] px-2 py-0.5 rounded bg-brand-50 text-brand-700 font-semibold hover:bg-brand-100">清除題號並按行拆分</button>
+              <button type="button" onclick="autoCleanAndSplit('punct')" class="text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold hover:bg-slate-200">按逗號／頓號拆分</button>
+            </div>
+          </div>
+          <textarea id="edit-raw-text" rows="5" oninput="syncSegmentsFromTextarea()" placeholder="貼上課文或用上方影相／PDF匯入，例如：&#10;1. 課室&#10;2. 圖書館&#10;3. 老師早安，同學們好！" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-kai focus:outline-none focus:border-brand-500"></textarea>
+        </div>
+
+        <!-- Visual Segmentation Preview -->
         <div>
           <div class="flex items-center justify-between mb-2">
             <span class="text-xs font-bold text-slate-700">分段預覽（共 <span id="segment-count">0</span> 項 — 點擊相鄰標籤間嘅「+」可合併）</span>
           </div>
-          <div id="segment-preview-box" class="p-3 bg-slate-50 rounded-2xl border border-slate-200/80 flex flex-wrap items-center gap-1.5 min-h-[56px]">
-            <!-- Populated dynamically -->
-          </div>
+          <div id="segment-preview-box" class="p-3 bg-slate-50 rounded-2xl border border-slate-200/80 flex flex-wrap items-center gap-1.5 min-h-[56px]"></div>
         </div>
       </div>
 
-      <div class="px-6 py-4 border-t border-slate-100 bg-slate-50/60 flex justify-end gap-2">
+      <div class="px-5 sm:px-6 py-4 border-t border-slate-100 bg-slate-50/60 flex justify-end gap-2">
         <button onclick="closeEditorModal()" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-200/70">取消</button>
         <button onclick="saveDictationList()" class="px-5 py-2 rounded-xl text-sm font-bold text-white bg-brand-600 hover:bg-brand-700 shadow-sm">儲存默書清單</button>
       </div>
     </div>
   </div>
 
-  <!-- ==================== MODAL 2: WORKSHEET PRINT GENERATOR (工作紙製作) ==================== -->
+  <!-- ==================== MODAL 2: WORKSHEET PRINT GENERATOR ==================== -->
   <div id="print-modal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white rounded-3xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-xl overflow-hidden">
       <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
@@ -623,9 +721,7 @@
       </div>
 
       <div class="p-6 overflow-y-auto flex-1 bg-slate-200/50">
-        <div id="worksheet-preview-sheet" class="bg-white p-8 shadow-sm max-w-[210mm] mx-auto min-h-[250mm]">
-          <!-- Rendered worksheet content -->
-        </div>
+        <div id="worksheet-preview-sheet" class="bg-white p-8 shadow-sm max-w-[210mm] mx-auto min-h-[250mm]"></div>
       </div>
     </div>
   </div>
@@ -635,7 +731,7 @@
 
   <script>
     // ==================== STATE & DEFAULT DATA ====================
-    const STORAGE_KEY = 'zhimofang_dictation_v1';
+    const STORAGE_KEY = 'zhimofang_dictation_v2';
 
     const DEFAULT_LISTS = [
       {
@@ -697,15 +793,30 @@
     // Flashcard & HanziWriter State
     let fcIndex = 0;
     let hanziWriterInstance = null;
-    let currentHanziChar = '課';
 
     // Game State
     let gameIndex = 0;
     let gameScore = 0;
 
+    // Image Cropper & OCR State
+    let cropState = {
+      sourceCanvas: null, // Full-res rotated image canvas
+      sel: { x: 0, y: 0, w: 0, h: 0 }, // Selection in display canvas coordinates
+      isDragging: false,
+      startX: 0,
+      startY: 0
+    };
+
+    // PDF State
+    let pdfState = {
+      doc: null,
+      currentPage: 1,
+      totalPages: 1
+    };
+
     // ==================== INITIALIZATION ====================
     function init() {
-      const saved = localStorage.getItem(STORAGE_KEY);
+      const saved = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('zhimofang_dictation_v1');
       if (saved) {
         try {
           lists = JSON.parse(saved);
@@ -730,6 +841,7 @@
       selectList(currentListId, false);
       renderLibrary();
       initScratchpad();
+      initCropCanvasEvents();
       lucide.createIcons();
     }
 
@@ -750,11 +862,9 @@
         
         const deskBtn = document.getElementById(`tab-desk-${v}`);
         if (deskBtn) {
-          if (v === tabName) {
-            deskBtn.className = 'tab-btn px-4 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-1.5 bg-white text-brand-600 shadow-sm';
-          } else {
-            deskBtn.className = 'tab-btn px-4 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900';
-          }
+          deskBtn.className = v === tabName
+            ? 'tab-btn px-4 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-1.5 bg-white text-brand-600 shadow-sm'
+            : 'tab-btn px-4 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900';
         }
 
         const mobBtn = document.getElementById(`tab-mob-${v}`);
@@ -879,7 +989,6 @@
       document.getElementById('active-list-title').textContent = list.title;
       updateActiveProgressBanner();
 
-      // Sync language selector automatically
       const langSelect = document.getElementById('set-lang');
       if (langSelect) {
         langSelect.value = list.lang;
@@ -909,11 +1018,13 @@
       selectList(currentListId, false);
     }
 
-    // ==================== EDITOR MODAL & SMART SEGMENTATION ====================
+    // ==================== EDITOR MODAL, CAMERA/GALLERY CROPPER, OCR & PDF ====================
     function openEditorModal(listId = null) {
       editingListId = listId;
       const modal = document.getElementById('editor-modal');
       modal.classList.remove('hidden');
+      closeOcrWorkbench();
+      document.getElementById('pdf-controls-bar').classList.add('hidden');
 
       if (listId) {
         const list = lists.find(l => l.id === listId);
@@ -929,6 +1040,7 @@
         document.getElementById('edit-raw-text').value = '';
         draftSegments = [];
       }
+      syncOcrLangWithListLang();
       renderSegmentPreview();
       lucide.createIcons();
     }
@@ -937,9 +1049,422 @@
       document.getElementById('editor-modal').classList.add('hidden');
     }
 
+    function syncOcrLangWithListLang() {
+      const listLang = document.getElementById('edit-lang').value;
+      const ocrSelect = document.getElementById('ocr-lang-select');
+      if (!ocrSelect) return;
+      if (listLang.startsWith('en')) {
+        ocrSelect.value = 'eng';
+      } else {
+        ocrSelect.value = 'chi_tra+eng';
+      }
+    }
+
+    // Handle Image Upload (Camera or Gallery)
+    function handleImageUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      document.getElementById('pdf-controls-bar').classList.add('hidden');
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          loadImageIntoCropper(img);
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+      event.target.value = '';
+    }
+
+    // Load Image/Canvas into Full-Res Source & Draw Cropper
+    function loadImageIntoCropper(imgOrCanvas) {
+      const maxDim = 2000; // Cap max resolution to preserve mobile RAM
+      let w = imgOrCanvas.width;
+      let h = imgOrCanvas.height;
+      if (w > maxDim || h > maxDim) {
+        const ratio = Math.min(maxDim / w, maxDim / h);
+        w = Math.round(w * ratio);
+        h = Math.round(h * ratio);
+      }
+
+      const offCanvas = document.createElement('canvas');
+      offCanvas.width = w;
+      offCanvas.height = h;
+      const ctx = offCanvas.getContext('2d');
+      ctx.drawImage(imgOrCanvas, 0, 0, w, h);
+
+      cropState.sourceCanvas = offCanvas;
+      document.getElementById('ocr-workbench').classList.remove('hidden');
+      document.getElementById('ocr-progress-wrap').classList.add('hidden');
+
+      setTimeout(() => {
+        renderCropCanvas(true);
+        lucide.createIcons();
+      }, 40);
+    }
+
+    function rotateCropImage(deg) {
+      if (!cropState.sourceCanvas) return;
+      const src = cropState.sourceCanvas;
+      const rotCanvas = document.createElement('canvas');
+      rotCanvas.width = src.height;
+      rotCanvas.height = src.width;
+      const ctx = rotCanvas.getContext('2d');
+      ctx.translate(rotCanvas.width / 2, rotCanvas.height / 2);
+      ctx.rotate((deg * Math.PI) / 180);
+      ctx.drawImage(src, -src.width / 2, -src.height / 2);
+
+      cropState.sourceCanvas = rotCanvas;
+      renderCropCanvas(true);
+    }
+
+    function resetCropSelection() {
+      renderCropCanvas(true);
+    }
+
+    function closeOcrWorkbench() {
+      document.getElementById('ocr-workbench').classList.add('hidden');
+      cropState.sourceCanvas = null;
+    }
+
+    function renderCropCanvas(resetSelection = false) {
+      const canvas = document.getElementById('crop-canvas');
+      const src = cropState.sourceCanvas;
+      if (!canvas || !src) return;
+
+      const containerWidth = Math.min(canvas.parentElement.clientWidth - 16 || 540, 620);
+      const maxHeight = 360;
+      const scale = Math.min(containerWidth / src.width, maxHeight / src.height, 1);
+
+      canvas.width = Math.round(src.width * scale);
+      canvas.height = Math.round(src.height * scale);
+
+      if (resetSelection || cropState.sel.w < 10 || cropState.sel.h < 10) {
+        // Default slight inset so user sees the crop frame immediately
+        const padX = Math.round(canvas.width * 0.04);
+        const padY = Math.round(canvas.height * 0.04);
+        cropState.sel = {
+          x: padX,
+          y: padY,
+          w: canvas.width - padX * 2,
+          h: canvas.height - padY * 2
+        };
+      }
+
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(src, 0, 0, canvas.width, canvas.height);
+
+      // Normalize negative width/height if dragged backwards
+      const sx = cropState.sel.w >= 0 ? cropState.sel.x : cropState.sel.x + cropState.sel.w;
+      const sy = cropState.sel.h >= 0 ? cropState.sel.y : cropState.sel.y + cropState.sel.h;
+      const sw = Math.abs(cropState.sel.w);
+      const sh = Math.abs(cropState.sel.h);
+
+      // Dim outside area
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.5)';
+      ctx.fillRect(0, 0, canvas.width, sy);
+      ctx.fillRect(0, sy + sh, canvas.width, canvas.height - (sy + sh));
+      ctx.fillRect(0, sy, sx, sh);
+      ctx.fillRect(sx + sw, sy, canvas.width - (sx + sw), sh);
+
+      // Selection border & corner handles
+      ctx.strokeStyle = '#6366F1';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(sx, sy, sw, sh);
+
+      ctx.fillStyle = '#FFFFFF';
+      const handleSize = 8;
+      [[sx, sy], [sx + sw, sy], [sx, sy + sh], [sx + sw, sy + sh]].forEach(([hx, hy]) => {
+        ctx.fillRect(hx - handleSize / 2, hy - handleSize / 2, handleSize, handleSize);
+        ctx.strokeRect(hx - handleSize / 2, hy - handleSize / 2, handleSize, handleSize);
+      });
+    }
+
+    function initCropCanvasEvents() {
+      const canvas = document.getElementById('crop-canvas');
+      if (!canvas) return;
+
+      const getCoords = (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return {
+          x: Math.max(0, Math.min(canvas.width, clientX - rect.left)),
+          y: Math.max(0, Math.min(canvas.height, clientY - rect.top))
+        };
+      };
+
+      const onDown = (e) => {
+        if (!cropState.sourceCanvas) return;
+        e.preventDefault();
+        const pos = getCoords(e);
+        cropState.isDragging = true;
+        cropState.startX = pos.x;
+        cropState.startY = pos.y;
+        cropState.sel = { x: pos.x, y: pos.y, w: 0, h: 0 };
+      };
+
+      const onMove = (e) => {
+        if (!cropState.isDragging) return;
+        e.preventDefault();
+        const pos = getCoords(e);
+        cropState.sel = {
+          x: cropState.startX,
+          y: cropState.startY,
+          w: pos.x - cropState.startX,
+          h: pos.y - cropState.startY
+        };
+        renderCropCanvas(false);
+      };
+
+      const onUp = () => {
+        if (!cropState.isDragging) return;
+        cropState.isDragging = false;
+        // Normalize selection rectangle
+        if (cropState.sel.w < 0) {
+          cropState.sel.x += cropState.sel.w;
+          cropState.sel.w = Math.abs(cropState.sel.w);
+        }
+        if (cropState.sel.h < 0) {
+          cropState.sel.y += cropState.sel.h;
+          cropState.sel.h = Math.abs(cropState.sel.h);
+        }
+        if (cropState.sel.w < 12 || cropState.sel.h < 12) {
+          renderCropCanvas(true);
+        }
+      };
+
+      canvas.addEventListener('mousedown', onDown);
+      canvas.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+
+      canvas.addEventListener('touchstart', onDown, { passive: false });
+      canvas.addEventListener('touchmove', onMove, { passive: false });
+      canvas.addEventListener('touchend', onUp);
+    }
+
+    // Run Local Tesseract.js OCR on Cropped Selection
+    async function runLocalOcr() {
+      if (!cropState.sourceCanvas) return;
+      if (typeof Tesseract === 'undefined') {
+        alert('OCR 識別庫尚未載入完成，請檢查網絡連線後再試。');
+        return;
+      }
+
+      const displayCanvas = document.getElementById('crop-canvas');
+      const src = cropState.sourceCanvas;
+      const scaleX = src.width / displayCanvas.width;
+      const scaleY = src.height / displayCanvas.height;
+
+      const sx = Math.max(0, Math.round(cropState.sel.x * scaleX));
+      const sy = Math.max(0, Math.round(cropState.sel.y * scaleY));
+      const sw = Math.max(10, Math.round(cropState.sel.w * scaleX));
+      const sh = Math.max(10, Math.round(cropState.sel.h * scaleY));
+
+      // Extract high-res cropped canvas
+      const croppedCanvas = document.createElement('canvas');
+      croppedCanvas.width = sw;
+      croppedCanvas.height = sh;
+      const ctx = croppedCanvas.getContext('2d');
+      ctx.drawImage(src, sx, sy, sw, sh, 0, 0, sw, sh);
+
+      // Optional High-Contrast Grayscale Preprocessing for Paper Worksheets
+      if (document.getElementById('ocr-enhance-contrast').checked) {
+        const imgData = ctx.getImageData(0, 0, sw, sh);
+        const d = imgData.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+          // Stretch contrast around midpoint
+          const contrasted = Math.min(255, Math.max(0, (gray - 128) * 1.45 + 135));
+          d[i] = d[i + 1] = d[i + 2] = contrasted;
+        }
+        ctx.putImageData(imgData, 0, 0);
+      }
+
+      const ocrLang = document.getElementById('ocr-lang-select').value;
+      const btn = document.getElementById('btn-run-ocr');
+      const progWrap = document.getElementById('ocr-progress-wrap');
+      const statusText = document.getElementById('ocr-status-text');
+      const pctText = document.getElementById('ocr-pct-text');
+      const progBar = document.getElementById('ocr-progress-bar');
+
+      btn.disabled = true;
+      btn.classList.add('opacity-60');
+      progWrap.classList.remove('hidden');
+      statusText.textContent = '正在載入本地語言包（首次需數秒）...';
+      pctText.textContent = '10%';
+      progBar.style.width = '10%';
+
+      try {
+        const worker = await Tesseract.createWorker(ocrLang, 1, {
+          logger: (m) => {
+            if (m.status === 'recognizing text') {
+              const p = Math.round((m.progress || 0) * 100);
+              statusText.textContent = '正在識別框選文字...';
+              pctText.textContent = `${p}%`;
+              progBar.style.width = `${Math.max(15, p)}%`;
+            } else if (m.status) {
+              statusText.textContent = `準備引擎：${m.status}...`;
+            }
+          }
+        });
+
+        const { data: { text } } = await worker.recognize(croppedCanvas);
+        await worker.terminate();
+
+        const cleaned = cleanExtractedText(text, ocrLang.includes('chi'));
+        if (!cleaned) {
+          alert('未能從框選範圍識別到清晰文字，請嘗試重新框選較大範圍或調亮光線再拍。');
+        } else {
+          insertImportedText(cleaned);
+          statusText.textContent = '✅ 識別完成！已匯入下方文字框';
+          pctText.textContent = '100%';
+          progBar.style.width = '100%';
+        }
+      } catch (err) {
+        console.error(err);
+        alert('本地 OCR 識別發生錯誤，請檢查網絡連線（首次需下載語言包）後重試。');
+        progWrap.classList.add('hidden');
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove('opacity-60');
+      }
+    }
+
+    // ==================== PDF.JS HANDLERS ====================
+    async function handlePdfUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      if (typeof pdfjsLib === 'undefined') {
+        alert('PDF 解析庫尚未載入完成，請稍後再試。');
+        return;
+      }
+
+      try {
+        const arrayBuffer = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+        pdfState.doc = pdf;
+        pdfState.totalPages = pdf.numPages;
+        pdfState.currentPage = 1;
+
+        document.getElementById('pdf-controls-bar').classList.remove('hidden');
+        updatePdfPageLabel();
+
+        // Auto-fill title if empty
+        if (!document.getElementById('edit-title').value.trim()) {
+          document.getElementById('edit-title').value = file.name.replace(/\.pdf$/i, '');
+        }
+
+        await processCurrentPdfPage();
+      } catch (err) {
+        console.error(err);
+        alert('無法讀取此 PDF 檔案，請確認檔案未受密碼保護。');
+      }
+      event.target.value = '';
+    }
+
+    function updatePdfPageLabel() {
+      document.getElementById('pdf-page-info').textContent = `PDF 第 ${pdfState.currentPage} / ${pdfState.totalPages} 頁`;
+    }
+
+    async function changePdfPage(delta) {
+      if (!pdfState.doc) return;
+      const next = pdfState.currentPage + delta;
+      if (next < 1 || next > pdfState.totalPages) return;
+      pdfState.currentPage = next;
+      updatePdfPageLabel();
+      await processCurrentPdfPage();
+    }
+
+    async function processCurrentPdfPage() {
+      if (!pdfState.doc) return;
+      const page = await pdfState.doc.getPage(pdfState.currentPage);
+      const textContent = await page.getTextContent();
+
+      // Reconstruct lines using Y-coordinate grouping
+      const linesMap = new Map();
+      textContent.items.forEach(item => {
+        if (!item.str || !item.str.trim()) return;
+        const y = Math.round(item.transform[5] / 6) * 6;
+        if (!linesMap.has(y)) linesMap.set(y, []);
+        linesMap.get(y).push(item.str);
+      });
+
+      const sortedY = Array.from(linesMap.keys()).sort((a, b) => b - a);
+      const rawText = sortedY.map(y => linesMap.get(y).join(' ')).join('\n');
+      const isChi = !document.getElementById('edit-lang').value.startsWith('en');
+      const cleaned = cleanExtractedText(rawText, isChi);
+
+      if (cleaned.replace(/\s+/g, '').length >= 4) {
+        // Electronic PDF with selectable text layer
+        closeOcrWorkbench();
+        insertImportedText(cleaned);
+      } else {
+        // Scanned image-only PDF -> Automatically render to Cropper for OCR!
+        await renderCurrentPdfPageToCropper();
+        alert('偵測到此 PDF 為掃描圖片檔，已自動轉成圖片！請在上方框選生字範圍後按「開始識別框選文字」。');
+      }
+    }
+
+    async function extractAllPdfText() {
+      if (!pdfState.doc) return;
+      let combined = [];
+      const isChi = !document.getElementById('edit-lang').value.startsWith('en');
+
+      for (let p = 1; p <= pdfState.totalPages; p++) {
+        const page = await pdfState.doc.getPage(p);
+        const content = await page.getTextContent();
+        const pageText = content.items.map(i => i.str).join(' ');
+        const cleaned = cleanExtractedText(pageText, isChi);
+        if (cleaned) combined.push(cleaned);
+      }
+
+      if (combined.length) {
+        insertImportedText(combined.join('\n'));
+      } else {
+        alert('此 PDF 沒有內嵌文字層（屬於純圖片掃描檔），請使用「轉為圖片框選 OCR」逐頁識別。');
+      }
+    }
+
+    async function renderCurrentPdfPageToCropper() {
+      if (!pdfState.doc) return;
+      const page = await pdfState.doc.getPage(pdfState.currentPage);
+      const viewport = page.getViewport({ scale: 2.0 });
+      const canvas = document.createElement('canvas');
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      const ctx = canvas.getContext('2d');
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      loadImageIntoCropper(canvas);
+    }
+
+    // Clean OCR / PDF Text (Remove stray spaces between CJK characters)
+    function cleanExtractedText(raw, isChineseMode) {
+      let text = String(raw || '').replace(/\r\n/g, '\n');
+      if (isChineseMode) {
+        text = text.replace(/([\u4e00-\u9fa5\u3000-\u303f\uff00-\uffef])\s+([\u4e00-\u9fa5\u3000-\u303f\uff00-\uffef])/g, '$1$2');
+        text = text.replace(/([\u4e00-\u9fa5\u3000-\u303f\uff00-\uffef])\s+([\u4e00-\u9fa5\u3000-\u303f\uff00-\uffef])/g, '$1$2');
+      }
+      return text.split('\n').map(l => l.trim()).filter(Boolean).join('\n');
+    }
+
+    function insertImportedText(newText) {
+      const textarea = document.getElementById('edit-raw-text');
+      const append = document.getElementById('ocr-append-mode')?.checked;
+      if (append && textarea.value.trim()) {
+        textarea.value = textarea.value.trim() + '\n' + newText;
+      } else {
+        textarea.value = newText;
+      }
+      syncSegmentsFromTextarea();
+    }
+
+    // Segmentation & List Saving
     function autoCleanAndSplit(mode) {
       let raw = document.getElementById('edit-raw-text').value;
-      // Remove leading numbers/bullets like "1.", "2)", "(1)", "一、"
       raw = raw.replace(/^\s*(\d+[\.\)、\s]+|\(\d+\)\s*|[一二三四五六七八九十]+、\s*)/gm, '');
       
       let parts = [];
@@ -973,7 +1498,7 @@
       document.getElementById('segment-count').textContent = draftSegments.length;
       const box = document.getElementById('segment-preview-box');
       if (!draftSegments.length) {
-        box.innerHTML = '<span class="text-xs text-slate-400">輸入文字後會在此顯示分段詞語...</span>';
+        box.innerHTML = '<span class="text-xs text-slate-400">輸入文字或匯入相片／PDF 後會在此顯示分段詞語...</span>';
         return;
       }
 
@@ -1030,12 +1555,10 @@
       if (typeof speechSynthesis === 'undefined') return;
       const voices = speechSynthesis.getVoices();
       const select = document.getElementById('set-voice');
-      const targetLang = document.getElementById('set-lang').value;
-
       const currentVal = select.value;
       select.innerHTML = '<option value="">自動配對最佳系統聲線</option>';
 
-      voices.forEach((v, i) => {
+      voices.forEach(v => {
         const opt = document.createElement('option');
         opt.value = v.name;
         opt.textContent = `${v.name} (${v.lang})`;
@@ -1052,7 +1575,7 @@
         document.getElementById('voice-hint').textContent = '提示：英文默書可開啟「逐個字母拼讀」輔助小朋友記串法。';
       } else {
         spellCheck.checked = false;
-        document.getElementById('voice-hint').textContent = '提示：iOS 建議選 Sin-ji (粵語)；Android 請確保已開啟 Google 語音合成。';
+        document.getElementById('voice-hint').textContent = '提示：iOS 建議選 Sin-ji (粵語)；Android 請確保已啟用 Google 語音合成。';
       }
     }
 
@@ -1120,7 +1643,6 @@
           const v = voices.find(voice => voice.name === chosenVoiceName);
           if (v) utter.voice = v;
         } else {
-          // Smart matching for zh-HK / zh-CN / en
           const exact = voices.find(v => v.lang.toLowerCase() === lang.toLowerCase());
           const prefix = voices.find(v => v.lang.toLowerCase().startsWith(lang.slice(0, 2).toLowerCase()));
           if (exact) utter.voice = exact;
@@ -1299,7 +1821,6 @@
 
     async function toggleDictationPlay() {
       if (isPlaying) {
-        // Pause
         isPlaying = false;
         playSessionId++;
         if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
@@ -1313,7 +1834,6 @@
       const mySession = ++playSessionId;
       document.getElementById('play-pause-text').textContent = '暫停默書';
 
-      // Optional 5-second prep countdown on first item
       if (currentQueueIdx === 0 && document.getElementById('set-prep-countdown').checked) {
         const ok = await sleepWithCountdown(5, mySession, sec => {
           updateStageUI('writing', `準備拎筆 (${sec} 秒後開始)`, '坐定定，準備好默書紙同鉛筆', playbackQueue[0].text);
@@ -1351,7 +1871,6 @@
           }
         }
 
-        // Writing pause before moving to next item
         const okNext = await sleepWithCountdown(nextPause, mySession, sec => {
           updateStageUI('writing', `請書寫 (${sec} 秒後下一項)`, '寫完檢查一下筆劃同標點', item.text);
         });
@@ -1433,7 +1952,6 @@
         masteryBtn.innerHTML = '<i data-lucide="circle" class="w-4 h-4"></i> 標記已掌握';
       }
 
-      // Extract Chinese characters for Stroke Order pills
       const cjkChars = item.text.match(/[\u4e00-\u9fa5]/g) || [];
       const pillsBox = document.getElementById('fc-char-pills');
       if (cjkChars.length) {
@@ -1486,9 +2004,7 @@
       renderLibrary();
     }
 
-    // HanziWriter Functions
     function loadHanziCharacter(char) {
-      currentHanziChar = char;
       document.getElementById('stroke-char-label').textContent = char;
       document.getElementById('hanzi-fallback-msg').classList.add('hidden');
       const target = document.getElementById('hanzi-writer-target');
@@ -1672,7 +2188,6 @@
         box.className = 'p-4 rounded-2xl border border-rose-200 bg-rose-50 text-center space-y-1';
         title.className = 'font-bold text-sm text-rose-700';
         title.textContent = '❌ 再仔細對照一下：';
-        // Character-by-character mistake highlighting
         let highlighted = '';
         const maxLen = Math.max(target.length, input.length);
         for (let i = 0; i < maxLen; i++) {
@@ -1799,7 +2314,10 @@
         .replace(/"/g, '&quot;');
     }
 
-    window.addEventListener('resize', resizeScratchpad);
+    window.addEventListener('resize', () => {
+      resizeScratchpad();
+      if (cropState.sourceCanvas) renderCropCanvas(false);
+    });
     window.addEventListener('DOMContentLoaded', init);
   </script>
 </body>
